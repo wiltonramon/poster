@@ -1,8 +1,8 @@
 # Pôster A4
 
-Divida uma imagem PNG ou JPG em folhas A4 e baixe o pôster em PDF. Escolha a grade, a orientação, as margens, a sobreposição e a escala da imagem. A prévia mostra o pôster completo e cada folha. O aplicativo processa as imagens no navegador.
+Divida uma imagem PNG ou JPG em folhas A4 e baixe o pôster em PDF. Escolha a grade, a orientação, as margens, a sobreposição e a escala da imagem. A orientação automática compara as áreas montadas em retrato e paisagem com a proporção da imagem. Também é possível selecionar a orientação manualmente. A prévia mostra o pôster completo e cada folha. O aplicativo processa as imagens no navegador.
 
-Para imprimir, use papel A4 e selecione **Tamanho real (100%)**. Com as marcas de corte ativadas, cada folha indica as bordas a cortar e as abas a preservar. Corte a margem superior e a esquerda de todas as folhas. Corte a margem direita na última coluna e a inferior na última linha. As demais bordas direitas e inferiores servem como abas de colagem.
+Para imprimir, use papel A4 e selecione **Tamanho real (100%)**. Com as marcas de corte ativadas, cada folha mostra linhas tracejadas com ícones de tesoura nas bordas a cortar e identifica as abas de colagem. Corte a margem superior e a esquerda de todas as folhas. Corte a margem direita na última coluna e a inferior na última linha. As demais bordas direitas e inferiores servem como abas de colagem.
 
 Monte da esquerda para a direita e de cima para baixo. Cole cada folha por cima das abas à sua esquerda e acima dela. Se houver sobreposição, alinhe a imagem repetida antes de colar.
 
@@ -29,4 +29,4 @@ O Worker `poster` usa Cloudflare Workers Static Assets. Configure Workers Builds
 | Comando de deploy | `npx wrangler deploy` |
 | Branch de produção | `main` |
 
-O build empacota a biblioteca de PDF com o aplicativo. O Wrangler publica a pasta `public`. Commits na branch de produção acionam o próximo deploy pelo Workers Builds.
+O build separa o código da interface e o módulo de PDF. O navegador carrega esse módulo ao exportar pela primeira vez. O Wrangler publica a pasta `public`. Commits na branch de produção acionam o próximo deploy pelo Workers Builds.

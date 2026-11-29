@@ -1,5 +1,5 @@
 import { layout, sheet } from './layout.js';
-import { makePdf } from './pdf.js';
+import { drawPreview } from './preview.js';
 
 const byId = id => document.getElementById(id);
 const form = byId('config');
@@ -7,12 +7,18 @@ const view = byId('view');
 const canvas = byId('preview');
 const ctx = canvas.getContext('2d');
 const download = byId('export');
+const fileInput = byId('file');
+const empty = byId('empty');
+const previewDetails = [canvas, view, byId('stats')];
+const { orientation } = form.elements;
+const autoOption = orientation.options[0];
 const imageScale = byId('image-scale');
 const numberFormat = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 2});
 let source = null;
 let geometry = null;
 let loadVersion = 0;
 let exporting = false;
+let frame = null;
 
 function dimensions(width, height) {
   return numberFormat.format(width / 10) + ' × ' + numberFormat.format(height / 10) + ' cm';
@@ -45,15 +51,20 @@ function validate() {
   return form.checkValidity();
 }
 
+function setPreview(visible, message) {
+  for (const element of previewDetails) element.hidden = !visible;
+  empty.hidden = visible;
+  if (!visible) empty.textContent = message;
+}
+
 async function openImage(file) {
   if (!file || exporting) return;
   const version = ++loadVersion;
   source?.bitmap.close();
   source = geometry = null;
   download.disabled = true;
-  canvas.hidden = view.hidden = byId('stats').hidden = true;
-  byId('empty').hidden = false;
-  byId('empty').textContent = 'Selecione uma imagem para ver como ela será dividida entre as folhas.';
+  setPreview(false, 'Selecione uma imagem para ver como ela será dividida entre as folhas.');
+  autoOption.textContent = 'Automática';
   byId('filename').textContent = file.name;
   status('Carregando imagem…');
   try {
@@ -82,9 +93,7 @@ function refresh() {
   geometry = null;
   download.disabled = true;
   if (!validate()) {
-    canvas.hidden = view.hidden = byId('stats').hidden = true;
-    byId('empty').hidden = false;
-    byId('empty').textContent = 'Ajuste os campos para atualizar a prévia.';
+    setPreview(false, 'Ajuste os campos para atualizar a prévia.');
     const field = form.querySelector('input:invalid');
     status(field?.validationMessage || 'Verifique a configuração das folhas.', true);
     return;
@@ -92,14 +101,15 @@ function refresh() {
   if (!exporting) status();
   const data = layout(settings(), source.bitmap.width, source.bitmap.height);
   geometry = data;
+  autoOption.textContent = data.recommendation === 'portrait'
+    ? 'Automática · Retrato' : 'Automática · Paisagem';
   const selection = view.value;
   const total = data.cols * data.rows;
   if (view.dataset.cols !== String(data.cols) || view.options.length !== total + 1) {
     view.replaceChildren(new Option('Pôster montado', ''));
     for (let i = 0; i < total; i++) {
-      const row = Math.floor(i / data.cols) + 1;
-      const col = i % data.cols + 1;
-      view.add(new Option('Folha ' + (i + 1) + ' · Linha ' + row + ', coluna ' + col, i));
+      const { row, col } = sheet(data, i);
+      view.add(new Option(`Folha ${i + 1} · Linha ${row + 1}, coluna ${col + 1}`, i));
     }
     if (selection !== '' && Number(selection) < total) view.value = selection;
     view.dataset.cols = data.cols;
@@ -108,69 +118,22 @@ function refresh() {
   byId('dimensions').textContent = dimensions(data.width, data.height);
   byId('image-dimensions').textContent = dimensions(data.drawn_w, data.drawn_h);
   byId('ppi').textContent = numberFormat.format(data.ppi) + ' ppi';
-  byId('empty').hidden = true;
-  canvas.hidden = view.hidden = byId('stats').hidden = false;
-  draw();
+  setPreview(true);
+  scheduleDraw();
   download.disabled = exporting;
 }
 
-function draw() {
-  if (!geometry || !source) return;
-  const g = geometry;
-  const showSheet = view.value !== '';
-  const width = showSheet ? g.page_w : g.width;
-  const height = showSheet ? g.page_h : g.height;
-  const scale = Math.min(1_100 / width, 900 / height);
-  canvas.width = Math.ceil(width * scale);
-  canvas.height = Math.ceil(height * scale);
-  canvas.style.width = (canvas.width / 2) + 'px';
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
-
-  if (showSheet) {
-    const tile = sheet(g, Number(view.value));
-    const m = g.margin;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(m, m, g.tile_w, g.tile_h);
-    ctx.clip();
-    ctx.drawImage(source.bitmap, tile.x, tile.y, g.drawn_w, g.drawn_h);
-    ctx.restore();
-    if (form.elements.guides.checked) {
-      ctx.lineWidth = 0.18;
-      ctx.strokeStyle = '#202620';
-      ctx.beginPath();
-      for (const [x1, y1, x2, y2] of tile.marks) {
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-      }
-      ctx.stroke();
-      ctx.font = '2.5px Arial';
-      ctx.textAlign = 'center';
-      ctx.fillText(tile.label, width / 2, m - 1.2);
-    }
-    return;
-  }
-
-  ctx.drawImage(source.bitmap, g.x, g.y, g.drawn_w, g.drawn_h);
-  ctx.fillStyle = '#e77a3638';
-  ctx.strokeStyle = '#b04b28';
-  ctx.lineWidth = 2 / scale;
-  ctx.setLineDash([7 / scale, 5 / scale]);
-  ctx.beginPath();
-  for (let i = 1; i < g.cols; i++) {
-    const x = i * g.step_x;
-    ctx.fillRect(x, 0, g.overlap, height);
-    ctx.moveTo(x, 0); ctx.lineTo(x, height);
-  }
-  for (let i = 1; i < g.rows; i++) {
-    const y = i * g.step_y;
-    ctx.fillRect(0, y, width, g.overlap);
-    ctx.moveTo(0, y); ctx.lineTo(width, y);
-  }
-  ctx.stroke();
+function scheduleDraw() {
+  if (frame !== null) return;
+  frame = requestAnimationFrame(() => {
+    frame = null;
+    if (!geometry || !source) return;
+    const page = view.value === '' ? null : Number(view.value);
+    drawPreview(ctx, source.bitmap, geometry, page, form.elements.guides.checked);
+  });
 }
 
-byId('file').addEventListener('change', event => {
+fileInput.addEventListener('change', event => {
   openImage(event.target.files[0]);
   event.target.value = '';
 });
@@ -193,16 +156,19 @@ form.addEventListener('input', event => {
   }
   if (event.target.type !== 'file') refresh();
 });
-view.addEventListener('change', draw);
+view.addEventListener('change', scheduleDraw);
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (!source || !geometry || exporting || !validate()) return;
   exporting = true;
-  download.disabled = byId('file').disabled = true;
+  download.disabled = fileInput.disabled = true;
   status('Gerando PDF…');
   try {
-    const file = source.file;
-    const blob = await makePdf(source.bitmap, geometry, form.elements.guides.checked);
+    const { file, bitmap } = source;
+    const currentLayout = geometry;
+    const guides = form.elements.guides.checked;
+    const { makePdf } = await import('./pdf.js');
+    const blob = await makePdf(bitmap, currentLayout, guides);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -214,7 +180,7 @@ form.addEventListener('submit', async event => {
     status(error.message, true);
   } finally {
     exporting = false;
-    byId('file').disabled = false;
+    fileInput.disabled = false;
     download.disabled = !source || !geometry;
   }
 });

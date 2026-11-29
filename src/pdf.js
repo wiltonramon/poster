@@ -1,26 +1,34 @@
 import {
-  clip, endPath, PDFDocument, popGraphicsState, pushGraphicsState, rectangle, StandardFonts,
+  clip, degrees, endPath, lineTo, LineCapStyle, LineJoinStyle, moveTo, PDFDocument,
+  popGraphicsState, pushGraphicsState, rectangle, rgb, setDashPattern, setLineCap,
+  setLineJoin, setLineWidth, setStrokingColor, StandardFonts, stroke,
 } from 'pdf-lib';
 import { sheet } from './layout.js';
+import { guideStyle, sheetGuides } from './guides.js';
 
 const pt = 72 / 25.4;
 const rasterTile = 2048;
 
 async function embedArtwork(pdf, bitmap, g) {
+  // Skip pixels outside the assembled poster, retaining the pixels that cross its edges.
+  const scale = g.drawn_w / bitmap.width;
+  const left = Math.max(0, Math.floor(-g.x / scale));
+  const top = Math.max(0, Math.floor(-g.y / scale));
+  const right = Math.min(bitmap.width, Math.ceil((g.width - g.x) / scale));
+  const bottom = Math.min(bitmap.height, Math.ceil((g.height - g.y) / scale));
+
   // Keep each temporary canvas small on devices with limited canvas memory.
   const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) throw new Error('O navegador não conseguiu preparar a imagem para impressão.');
   const tiles = [];
-  const scale = g.drawn_w / bitmap.width;
-
   try {
-    for (let y = 0; y < bitmap.height; y += rasterTile) {
-      for (let x = 0; x < bitmap.width; x += rasterTile) {
-        const width = Math.min(rasterTile, bitmap.width - x);
-        const height = Math.min(rasterTile, bitmap.height - y);
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d', { alpha: false });
-        if (!ctx) throw new Error('O navegador não conseguiu preparar a imagem para impressão.');
+    for (let y = top; y < bottom; y += rasterTile) {
+      for (let x = left; x < right; x += rasterTile) {
+        const width = Math.min(rasterTile, right - x);
+        const height = Math.min(rasterTile, bottom - y);
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(bitmap, x, y, width, height, 0, 0, width, height);
@@ -36,6 +44,44 @@ async function embedArtwork(pdf, bitmap, g) {
     canvas.width = canvas.height = 0;
   }
   return tiles;
+}
+
+function drawGuides(page, font, guides, pdfY) {
+  function pathOperators(paths) {
+    return paths.flatMap(([[x, y], ...rest]) => [
+      moveTo(x * pt, pdfY(y)),
+      ...rest.map(([x, y]) => lineTo(x * pt, pdfY(y))),
+    ]);
+  }
+
+  const cuts = pathOperators(guides.cuts);
+  const ink = rgb(0.12, 0.15, 0.12);
+  page.pushOperators(
+    pushGraphicsState(),
+    setLineCap(LineCapStyle.Round),
+    setLineJoin(LineJoinStyle.Round),
+    setDashPattern(guideStyle.dash.map(n => n * pt), 0),
+    setStrokingColor(rgb(1, 1, 1)),
+    setLineWidth(guideStyle.keyline * pt),
+    ...cuts, stroke(),
+    setStrokingColor(ink),
+    setLineWidth(guideStyle.stroke * pt),
+    ...cuts, stroke(),
+    setDashPattern([], 0),
+    ...pathOperators(guides.icons), stroke(),
+    popGraphicsState(),
+  );
+
+  const size = guideStyle.labelSize * pt;
+  for (const { text, x, y, angle } of guides.labels) {
+    const offset = font.widthOfTextAtSize(text, size) / 2;
+    const radians = angle * Math.PI / 180;
+    page.drawText(text, {
+      x: x * pt - offset * Math.cos(radians),
+      y: pdfY(y) + offset * Math.sin(radians),
+      rotate: degrees(-angle), size, font, color: ink,
+    });
+  }
 }
 
 export async function makePdf(bitmap, g, guides) {
@@ -62,19 +108,7 @@ export async function makePdf(bitmap, g, guides) {
     }
     page.pushOperators(popGraphicsState());
 
-    if (font) {
-      for (const [x1, y1, x2, y2] of tile.marks) {
-        page.drawLine({
-          start: { x: x1 * pt, y: pdfY(y1) },
-          end: { x: x2 * pt, y: pdfY(y2) },
-          thickness: 0.45,
-        });
-      }
-      page.drawText(tile.label, {
-        x: (g.page_w * pt - font.widthOfTextAtSize(tile.label, 7)) / 2,
-        y: pdfY(m - 1.2), size: 7, font,
-      });
-    }
+    if (font) drawGuides(page, font, sheetGuides(g, i, tile), pdfY);
   }
   return new Blob([await pdf.save()], { type: 'application/pdf' });
 }
