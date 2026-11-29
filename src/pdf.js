@@ -8,14 +8,16 @@ import { guideStyle, sheetGuides } from './guides.js';
 
 const pt = 72 / 25.4;
 const rasterTile = 2048;
+const yieldToBrowser = () => new Promise(resolve => setTimeout(resolve, 0));
 
-async function embedArtwork(pdf, bitmap, g) {
+async function embedArtwork(pdf, bitmap, g, onProgress) {
   // Skip pixels outside the assembled poster, retaining the pixels that cross its edges.
   const scale = g.drawn_w / bitmap.width;
   const left = Math.max(0, Math.floor(-g.x / scale));
   const top = Math.max(0, Math.floor(-g.y / scale));
   const right = Math.min(bitmap.width, Math.ceil((g.width - g.x) / scale));
   const bottom = Math.min(bitmap.height, Math.ceil((g.height - g.y) / scale));
+  const tileCount = Math.ceil((right - left) / rasterTile) * Math.ceil((bottom - top) / rasterTile);
 
   // Keep each temporary canvas small on devices with limited canvas memory.
   const canvas = document.createElement('canvas');
@@ -38,6 +40,7 @@ async function embedArtwork(pdf, bitmap, g) {
           x: x * scale, y: y * scale, w: width * scale, h: height * scale,
           image: await pdf.embedPng(await png.arrayBuffer()),
         });
+        onProgress?.(5 + Math.floor(45 * tiles.length / tileCount));
       }
     }
   } finally {
@@ -84,15 +87,18 @@ function drawGuides(page, font, guides, pdfY) {
   }
 }
 
-export async function makePdf(bitmap, g, guides) {
+export async function makePdf(bitmap, g, guides, onProgress) {
+  onProgress?.(5);
   const pdf = await PDFDocument.create();
   pdf.setTitle('Pôster A4');
-  const images = await embedArtwork(pdf, bitmap, g);
+  const images = await embedArtwork(pdf, bitmap, g, onProgress);
   const font = guides ? await pdf.embedFont(StandardFonts.Helvetica) : null;
   const m = g.margin;
   const pdfY = y => (g.page_h - y) * pt;
+  const pageCount = g.cols * g.rows;
+  if (onProgress) await yieldToBrowser();
 
-  for (let i = 0; i < g.cols * g.rows; i++) {
+  for (let i = 0; i < pageCount; i++) {
     const tile = sheet(g, i);
     const page = pdf.addPage([g.page_w * pt, g.page_h * pt]);
     page.pushOperators(
@@ -109,6 +115,9 @@ export async function makePdf(bitmap, g, guides) {
     page.pushOperators(popGraphicsState());
 
     if (font) drawGuides(page, font, sheetGuides(g, i, tile), pdfY);
+    const finished = i + 1;
+    onProgress?.(50 + Math.floor(45 * finished / pageCount));
+    if (onProgress && (finished % 8 === 0 || finished === pageCount)) await yieldToBrowser();
   }
   return new Blob([await pdf.save()], { type: 'application/pdf' });
 }

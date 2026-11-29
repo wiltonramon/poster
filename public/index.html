@@ -51,6 +51,9 @@ button { border: 0; border-radius: 8px; padding: 10px 14px; font-weight: 700; }
 .primary:hover:not(:disabled) { background: #104c3a; }
 button:disabled { opacity: .55; cursor: default; }
 .tip, .status { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+.pdf-progress { display: grid; gap: 4px; margin-top: 10px; color: var(--muted); font-size: 13px; }
+.pdf-progress progress { width: 100%; height: 8px; accent-color: var(--green); }
+.pdf-progress-value { font-variant-numeric: tabular-nums; }
 .error { color: #a12620; }
 .preview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 20px; flex-wrap: wrap; }
 .preview-head select { width: auto; max-width: 100%; }
@@ -121,6 +124,13 @@ footer { max-width: 1350px; margin: auto; padding: 0 clamp(18px, 4vw, 55px) 24px
       </div>
     </fieldset>
     <button class="primary" id="export" disabled>Baixar PDF para impressão</button>
+    <div class="pdf-progress" id="pdf-progress" hidden>
+      <div class="scale-label">
+        <label for="pdf-progress-bar" id="pdf-progress-label">Gerando PDF…</label>
+        <span class="pdf-progress-value" id="pdf-progress-value" aria-hidden="true">0%</span>
+      </div>
+      <progress id="pdf-progress-bar" max="100" value="0"></progress>
+    </div>
     <p class="status" id="status" role="status" hidden></p>
     <p class="tip">Na impressão, selecione <strong>A4</strong> e <strong>Tamanho real (100%)</strong>.</p>
     <p class="tip">Para montar, corte pelas linhas tracejadas com tesoura e preserve as abas de colagem. Monte da esquerda para a direita e de cima para baixo, colando cada folha por cima das abas das folhas vizinhas.</p>

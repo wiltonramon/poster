@@ -8,6 +8,10 @@ const view = byId('view');
 const canvas = byId('preview');
 const ctx = canvas.getContext('2d');
 const download = byId('export');
+const pdfProgress = byId('pdf-progress');
+const pdfProgressLabel = byId('pdf-progress-label');
+const pdfProgressBar = byId('pdf-progress-bar');
+const pdfProgressValue = byId('pdf-progress-value');
 const fileInput = byId('file');
 const empty = byId('empty');
 const previewDetails = [canvas, view, byId('stats')];
@@ -34,6 +38,14 @@ function status(message = '', isError = false) {
   el.textContent = message;
   el.hidden = !message;
   el.classList.toggle('error', isError);
+}
+
+function showPdfProgress(percent) {
+  if (percent === 0) pdfProgressLabel.textContent = 'Gerando PDF…';
+  if (percent === 100) pdfProgressLabel.textContent = 'PDF gerado.';
+  pdfProgressBar.value = percent;
+  pdfProgressValue.textContent = percent + '%';
+  pdfProgress.hidden = false;
 }
 
 function settings() {
@@ -79,6 +91,7 @@ async function openImage(file) {
   source?.bitmap.close();
   source = geometry = null;
   download.disabled = true;
+  pdfProgress.hidden = true;
   setPreview(false, 'Selecione uma imagem para ver como ela será dividida entre as folhas.');
   autoOption.textContent = 'Automática';
   byId('filename').textContent = file.name;
@@ -100,6 +113,7 @@ async function openImage(file) {
 
 function refresh() {
   if (!source) return;
+  if (!exporting) pdfProgress.hidden = true;
   geometry = null;
   download.disabled = true;
   if (!validate()) {
@@ -182,21 +196,23 @@ form.addEventListener('submit', async event => {
   if (!source || !geometry || exporting || !validate()) return;
   exporting = true;
   download.disabled = fileInput.disabled = true;
-  status('Gerando PDF…');
+  status();
+  showPdfProgress(0);
   try {
     const { file, bitmap } = source;
     const currentLayout = geometry;
     const guides = form.elements.guides.checked;
     const { makePdf } = await import('./pdf.js');
-    const blob = await makePdf(bitmap, currentLayout, guides);
+    const blob = await makePdf(bitmap, currentLayout, guides, showPdfProgress);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = file.name.replace(/\.(png|jpe?g)$/i, '') + '-A4.pdf';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
-    status('PDF gerado.');
+    showPdfProgress(100);
   } catch (error) {
+    pdfProgress.hidden = true;
     status(error.message, true);
   } finally {
     exporting = false;

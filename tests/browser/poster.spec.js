@@ -30,9 +30,23 @@ test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async (
   await expect(page.locator('#image-dimensions')).not.toHaveText(dimensions);
   await expect(scaleHelp).toHaveText(/ultrapassa a área útil/);
 
+  const progress = page.locator('#pdf-progress');
+  await expect(progress).toBeHidden();
+  await page.evaluate(() => {
+    const bar = document.getElementById('pdf-progress-bar');
+    window.pdfProgressValues = [];
+    new MutationObserver(records => {
+      window.pdfProgressValues.push(...records.map(record => Number(record.oldValue)));
+    }).observe(bar, { attributeFilter: ['value'], attributeOldValue: true });
+  });
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Baixar PDF para impressão' }).click();
   const download = await pending;
+  await expect(progress).toContainText('100%');
+  await expect(progress.getByRole('progressbar', { name: 'PDF gerado.' })).toHaveAttribute('value', '100');
+  const values = await page.evaluate(() => window.pdfProgressValues);
+  expect(values).toEqual(expect.arrayContaining([0, 5, 50, 95]));
+  expect(values).toEqual([...values].sort((a, b) => a - b));
   const pdf = await PDFDocument.load(await buffer(await download.createReadStream()));
   expect(pdf.getPageCount()).toBe(4);
   for (const sheet of pdf.getPages()) {
@@ -47,6 +61,7 @@ test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async (
   expect(imageWidths).toEqual([1000]);
   await slider.fill('100');
   await expect(scaleHelp).toHaveText('100% segue o ajuste escolhido.');
+  await expect(progress).toBeHidden();
 });
 
 test('bloqueia PNG e JPEG grandes antes de chamar o decodificador do navegador', async ({ page }) => {
