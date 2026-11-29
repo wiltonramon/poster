@@ -13,6 +13,8 @@ const previewDetails = [canvas, view, byId('stats')];
 const { orientation } = form.elements;
 const autoOption = orientation.options[0];
 const imageScale = byId('image-scale');
+const scaleControl = byId('scale-control');
+const mobile = window.matchMedia('(max-width: 740px)');
 const numberFormat = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 2});
 let source = null;
 let geometry = null;
@@ -148,13 +150,22 @@ drop.addEventListener('drop', event => {
   drop.classList.remove('drag');
   openImage(event.dataTransfer.files[0]);
 });
+function placeScaleControl() {
+  const slot = byId(mobile.matches ? 'mobile-scale-slot' : 'desktop-scale-slot');
+  slot.append(scaleControl);
+}
+
+mobile.addEventListener('change', placeScaleControl);
+placeScaleControl();
+
+imageScale.addEventListener('input', () => {
+  const percent = imageScale.value + '%';
+  byId('scale-value').textContent = percent;
+  imageScale.setAttribute('aria-valuetext', percent);
+  refresh();
+});
 form.addEventListener('input', event => {
-  if (event.target === imageScale) {
-    const percent = imageScale.value + '%';
-    byId('scale-value').textContent = percent;
-    imageScale.setAttribute('aria-valuetext', percent);
-  }
-  if (event.target.type !== 'file') refresh();
+  if (event.target !== fileInput && event.target !== imageScale) refresh();
 });
 view.addEventListener('change', scheduleDraw);
 form.addEventListener('submit', async event => {

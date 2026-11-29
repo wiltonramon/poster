@@ -17,8 +17,11 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: #f7f8f3; color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
 header { background: #142e26; color: #fff; }
-.header-inner { max-width: 1350px; margin: auto; padding: 32px clamp(18px, 4vw, 55px); }
+.header-inner { max-width: 1350px; margin: auto; padding: 32px clamp(18px, 4vw, 55px); display: flex; align-items: center; gap: clamp(12px, 2.2vw, 22px); }
+.brand-mark { flex: 0 0 auto; display: grid; place-items: center; width: clamp(46px, 7vw, 70px); aspect-ratio: 1; padding: 4px; border: 1px solid #527b68; border-radius: 22%; background: #204a3b; }
+.brand-mark img { display: block; width: 100%; height: auto; }
 h1 { margin: 0; font: 600 clamp(34px, 6vw, 54px)/1.05 Georgia, serif; letter-spacing: -.04em; }
+.brand-paper { display: inline-block; vertical-align: .2em; margin-left: .12em; padding: .32em .44em; border: 1px solid #729f85; border-radius: .3em; color: #d9f1db; font: 700 .39em/1 system-ui, sans-serif; letter-spacing: .08em; }
 header p { margin: 10px 0 0; color: #dce8dd; }
 main { max-width: 1350px; margin: auto; padding: 28px clamp(18px, 4vw, 55px); display: grid; grid-template-columns: minmax(280px, 335px) minmax(0, 1fr); gap: 22px; align-items: start; }
 .panel { border: 1px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
@@ -36,6 +39,7 @@ legend { padding: 0 8px 0 0; font-weight: 700; }
 .full { grid-column: 1 / -1; }
 .scale-label { display: flex; justify-content: space-between; gap: 8px; }
 .scale-help { color: var(--muted); font-weight: 400; }
+.scale-slot:not(:has(#scale-control)) { display: none; }
 input[type=range] { width: 100%; margin: 0; accent-color: var(--green); cursor: pointer; }
 input[type=number], select { width: 100%; padding: 8px; border: 1px solid #b8c9be; border-radius: 7px; color: var(--ink); background: white; }
 input, select, button { font: inherit; }
@@ -64,14 +68,20 @@ footer { max-width: 1350px; margin: auto; padding: 0 clamp(18px, 4vw, 55px) 24px
 [hidden] { display: none !important; }
 @media (max-width: 740px) {
   main { grid-template-columns: 1fr; }
-  .stage { min-height: 280px; padding: 16px; }
+  .stage { min-height: 0; padding: 12px 16px 8px; }
+  .stage:has(.empty:not([hidden])) { min-height: 280px; }
+  #mobile-scale-slot { padding: 8px 16px 12px; border-bottom: 1px solid var(--line); }
+  #mobile-scale-slot input[type=range] { height: 44px; }
 }
 </style>
 </head>
 <body>
 <header><div class="header-inner">
-  <h1>Pôster A4</h1>
-  <p>Divida uma imagem em folhas A4, imprima e monte seu pôster.</p>
+  <span class="brand-mark" aria-hidden="true"><img src="./favicon.png" alt="" width="64" height="64"></span>
+  <div>
+    <h1>Pôster <span class="brand-paper">A4</span></h1>
+    <p>Divida uma imagem em folhas A4, imprima e monte seu pôster.</p>
+  </div>
 </div></header>
 <main>
   <form class="panel" id="config">
@@ -95,14 +105,16 @@ footer { max-width: 1350px; margin: auto; padding: 0 clamp(18px, 4vw, 55px) 24px
         <label class="field full">Ajuste da imagem
           <select name="fit"><option value="contain">Imagem inteira, com espaço em branco se necessário</option><option value="cover">Preencher o pôster, com recorte central se necessário</option></select>
         </label>
-        <div class="field full">
-          <div class="scale-label">
-            <label for="image-scale">Escala da imagem</label>
-            <output id="scale-value" for="image-scale" aria-live="off">100%</output>
+        <div class="scale-slot full" id="desktop-scale-slot">
+          <div class="field" id="scale-control">
+            <div class="scale-label">
+              <label for="image-scale">Escala da imagem</label>
+              <output id="scale-value" for="image-scale" aria-live="off">100%</output>
+            </div>
+            <input id="image-scale" name="scale" form="config" type="range" min="10" max="300" step="1" value="100"
+                   aria-valuetext="100%" aria-describedby="scale-help">
+            <span id="scale-help" class="scale-help">100% segue o ajuste escolhido. Partes que ultrapassam a área do pôster são cortadas.</span>
           </div>
-          <input id="image-scale" name="scale" type="range" min="10" max="300" step="1" value="100"
-                 aria-valuetext="100%" aria-describedby="scale-help">
-          <span id="scale-help" class="scale-help">100% segue o ajuste escolhido. Partes que ultrapassam a área do pôster são cortadas.</span>
         </div>
         <label class="check full"><input name="guides" type="checkbox" checked> Marcas de corte e numeração</label>
       </div>
@@ -122,6 +134,7 @@ footer { max-width: 1350px; margin: auto; padding: 0 clamp(18px, 4vw, 55px) 24px
       <p class="empty" id="empty">Selecione uma imagem para ver como ela será dividida entre as folhas.</p>
       <canvas id="preview" role="img" aria-label="Prévia do pôster dividido em folhas A4" hidden></canvas>
     </div>
+    <div class="scale-slot" id="mobile-scale-slot"></div>
     <dl class="stats" id="stats" hidden>
       <div><dt>Folhas A4</dt><dd id="pages"></dd></div>
       <div><dt>Área montada</dt><dd id="dimensions"></dd></div>
