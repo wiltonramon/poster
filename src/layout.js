@@ -38,8 +38,10 @@ export function layout(options, imageWidth, imageHeight) {
   const imageScale = fitScale(width / imageWidth, height / imageHeight) * options.scale / 100;
   const drawn_w = imageWidth * imageScale;
   const drawn_h = imageHeight * imageScale;
+  // Ignore floating-point noise when the image fits exactly.
+  const clipped = drawn_w - width > 1e-7 || drawn_h - height > 1e-7;
   return {
-    ...paper, orientation, recommendation, drawn_w, drawn_h,
+    ...paper, orientation, recommendation, drawn_w, drawn_h, clipped,
     x: (width - drawn_w) / 2, y: (height - drawn_h) / 2,
     ppi: 25.4 / imageScale,
   };

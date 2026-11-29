@@ -24,6 +24,17 @@ test('calcula a orientação automática e respeita a orientação manual', () =
   assert.equal(layout({ ...squareGrid, orientation: 'portrait' }, 1600, 900).orientation, 'portrait');
 });
 
+test('detecta o recorte fora da área montada em uma ou várias folhas', () => {
+  for (const [cols, rows] of [[1, 1], [2, 2]]) {
+    const config = { ...options, cols, rows, margin: 10.2 };
+    assert.equal(layout(config, 1600, 900).clipped, false);
+    assert.equal(layout({ ...config, scale: 101 }, 1600, 900).clipped, true);
+    assert.equal(layout({ ...config, scale: 101 }, 900, 1600).clipped, true);
+    assert.equal(layout({ ...config, fit: 'cover' }, 1600, 900).clipped, true);
+    assert.equal(layout({ ...config, fit: 'cover', scale: 50 }, 1600, 900).clipped, false);
+  }
+});
+
 test('marca os cortes externos e preserva abas à direita e abaixo nas emendas', () => {
   for (const overlap of [0, 5]) {
     for (const [cols, rows] of [[1, 1], [1, 3], [3, 1], [2, 2]]) {

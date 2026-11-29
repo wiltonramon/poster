@@ -14,6 +14,8 @@ const previewDetails = [canvas, view, byId('stats')];
 const { orientation } = form.elements;
 const autoOption = orientation.options[0];
 const imageScale = byId('image-scale');
+const scaleHelp = byId('scale-help');
+const defaultScaleHelp = scaleHelp.textContent;
 const scaleControl = byId('scale-control');
 const mobile = window.matchMedia('(max-width: 740px)');
 const numberFormat = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 2});
@@ -57,7 +59,18 @@ function validate() {
 function setPreview(visible, message) {
   for (const element of previewDetails) element.hidden = !visible;
   empty.hidden = visible;
-  if (!visible) empty.textContent = message;
+  if (!visible) {
+    empty.textContent = message;
+    updateScaleHelp(false);
+  }
+}
+
+function updateScaleHelp(clipped) {
+  const message = clipped
+    ? 'A imagem ultrapassa a área útil. O excedente será cortado no PDF.'
+    : defaultScaleHelp;
+  if (scaleHelp.textContent !== message) scaleHelp.textContent = message;
+  scaleHelp.classList.toggle('scale-warning', clipped);
 }
 
 async function openImage(file) {
@@ -115,6 +128,7 @@ function refresh() {
   byId('dimensions').textContent = dimensions(data.width, data.height);
   byId('image-dimensions').textContent = dimensions(data.drawn_w, data.drawn_h);
   byId('ppi').textContent = numberFormat.format(data.ppi) + ' ppi';
+  updateScaleHelp(data.clipped);
   setPreview(true);
   scheduleDraw();
   download.disabled = exporting;

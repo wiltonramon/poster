@@ -21,10 +21,13 @@ test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async (
   });
   await expect(page.locator('#pages')).toHaveText('4 · 2 × 2');
   const slider = page.locator('#mobile-scale-slot').getByRole('slider', { name: 'Escala da imagem' });
+  const scaleHelp = page.locator('#mobile-scale-slot #scale-help');
+  await expect(scaleHelp).toHaveText('100% segue o ajuste escolhido.');
   const dimensions = await page.locator('#image-dimensions').textContent();
   await slider.fill('160');
   await expect(page.locator('#scale-value')).toHaveText('160%');
   await expect(page.locator('#image-dimensions')).not.toHaveText(dimensions);
+  await expect(scaleHelp).toHaveText(/ultrapassa a área útil/);
 
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Baixar PDF para impressão' }).click();
@@ -41,6 +44,8 @@ test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async (
     .map(object => object.dict.lookup(PDFName.of('Width'), PDFNumber).asNumber());
   // Scaling to 160% leaves the central 1000 of the original 1600 pixels in the PDF.
   expect(imageWidths).toEqual([1000]);
+  await slider.fill('100');
+  await expect(scaleHelp).toHaveText('100% segue o ajuste escolhido.');
 });
 
 test('bloqueia PNG e JPEG grandes antes de chamar o decodificador do navegador', async ({ page }) => {

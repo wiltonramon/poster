@@ -39,6 +39,7 @@ legend { padding: 0 8px 0 0; font-weight: 700; }
 .full { grid-column: 1 / -1; }
 .scale-label { display: flex; justify-content: space-between; gap: 8px; }
 .scale-help { color: var(--muted); font-weight: 400; }
+.scale-warning { color: #82511d; font-weight: 550; }
 .scale-slot:not(:has(#scale-control)) { display: none; }
 input[type=range] { width: 100%; margin: 0; accent-color: var(--green); cursor: pointer; }
 input[type=number], select { width: 100%; padding: 8px; border: 1px solid #b8c9be; border-radius: 7px; color: var(--ink); background: white; }
@@ -113,7 +114,7 @@ footer { max-width: 1350px; margin: auto; padding: 0 clamp(18px, 4vw, 55px) 24px
             </div>
             <input id="image-scale" name="scale" form="config" type="range" min="10" max="300" step="1" value="100"
                    aria-valuetext="100%" aria-describedby="scale-help">
-            <span id="scale-help" class="scale-help">100% segue o ajuste escolhido. Partes que ultrapassam a área do pôster são cortadas.</span>
+            <span id="scale-help" class="scale-help" role="status">100% segue o ajuste escolhido.</span>
           </div>
         </div>
         <label class="check full"><input name="guides" type="checkbox" checked> Marcas de corte e numeração</label>
