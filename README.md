@@ -17,6 +17,19 @@ npm run dev
 
 Abra o endereço local indicado pelo Wrangler.
 
+## Testes
+
+`npm test` verifica a leitura de dimensões, a orientação, a divisão em folhas e as guias de corte e colagem.
+
+Para testar a exportação com o controle de escala móvel e a validação de imagens no Chromium, instale o navegador do Playwright uma vez e rode a suíte de navegador.
+
+```sh
+npx playwright install chromium
+npm run test:browser
+```
+
+A suíte serve o build localmente. Para usar um Chromium já instalado, defina `POSTER_TEST_CHROMIUM_PATH` com o caminho do executável.
+
 ## Publicação pelo GitHub
 
 O Worker `poster` usa Cloudflare Workers Static Assets. Configure Workers Builds com o repositório `wiltonramon/poster` e a branch de produção `main`.

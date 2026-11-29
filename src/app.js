@@ -1,5 +1,6 @@
 import { layout, sheet } from './layout.js';
 import { drawPreview } from './preview.js';
+import { decodeImage, validateImageFile } from './image.js';
 
 const byId = id => document.getElementById(id);
 const form = byId('config');
@@ -70,18 +71,12 @@ async function openImage(file) {
   byId('filename').textContent = file.name;
   status('Carregando imagem…');
   try {
-    if (file.size > 50 * 1024 * 1024) throw new Error('Selecione uma imagem de até 50 MB.');
-    const header = new Uint8Array(await file.slice(0, 8).arrayBuffer());
-    const png = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => header[i] === byte);
-    const jpeg = header[0] === 255 && header[1] === 216 && header[2] === 255;
-    if (!png && !jpeg) throw new Error('Selecione um arquivo PNG ou JPEG válido.');
-    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
-      throw new Error('Não foi possível abrir a imagem. Selecione um PNG ou JPEG válido.');
-    });
-    if (version !== loadVersion || bitmap.width * bitmap.height > 50_000_000) {
+    await validateImageFile(file);
+    if (version !== loadVersion) return;
+    const bitmap = await decodeImage(file);
+    if (version !== loadVersion) {
       bitmap.close();
-      if (version !== loadVersion) return;
-      throw new Error('Selecione uma imagem de até 50 megapixels.');
+      return;
     }
     source = { file, bitmap };
     refresh();
