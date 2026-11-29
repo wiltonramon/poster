@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pôster A4</title>
+<link rel="icon" type="image/png" sizes="64x64" href="./favicon.png">
 <style>
 :root {
   color-scheme: light;
@@ -59,6 +60,7 @@ canvas { display: block; max-width: 100%; height: auto; background: #fff; box-sh
 .stats div { display: grid; gap: 1px; }
 dt { color: var(--muted); font-size: 12px; }
 dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+footer { max-width: 1350px; margin: auto; padding: 0 clamp(18px, 4vw, 55px) 24px; color: var(--muted); font-size: 13px; }
 [hidden] { display: none !important; }
 @media (max-width: 740px) {
   main { grid-template-columns: 1fr; }
@@ -107,6 +109,7 @@ dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
     <button class="primary" id="export" disabled>Baixar PDF para impressão</button>
     <p class="status" id="status" role="status" hidden></p>
     <p class="tip">Na impressão, selecione <strong>A4</strong> e <strong>Tamanho real (100%)</strong>.</p>
+    <p class="tip">Para montar, corte as bordas marcadas e preserve as abas indicadas no PDF. Monte da esquerda para a direita e de cima para baixo, colando cada folha por cima das abas das folhas vizinhas.</p>
   </form>
 
   <section class="panel" aria-labelledby="preview-title">
@@ -126,6 +129,7 @@ dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
     </dl>
   </section>
 </main>
+<footer>Desenvolvido por Wilton Ramon de Carvalho Machado</footer>
 <script type="module" src="./app.js"></script>
 </body>
 </html>

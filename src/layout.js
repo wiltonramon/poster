@@ -27,18 +27,25 @@ export function sheet(g, index) {
   const left = g.margin;
   const right = left + g.tile_w;
   const bottom = left + g.tile_h;
-  const cutX = col + 1 < g.cols ? left + g.step_x : right;
-  const cutY = row + 1 < g.rows ? left + g.step_y : bottom;
+  // The next sheet covers the flap to its left or above it.
+  const keepRight = col + 1 < g.cols;
+  const keepBottom = row + 1 < g.rows;
+  const cuts = ['superior', 'esquerda'];
+  const flaps = [];
+  (keepRight ? flaps : cuts).push('direita');
+  (keepBottom ? flaps : cuts).push('inferior');
+  const cutLabel = 'Cortar: ' + cuts.join(', ');
+  const flapLabel = flaps.length ? '  |  Abas: ' + flaps.join(', ') : '';
   return {
     x: left + g.x - col * g.step_x,
     y: left + g.y - row * g.step_y,
-    label: `${index + 1}/${g.cols * g.rows}  |  Linha ${row + 1}, coluna ${col + 1}`,
+    label: `${index + 1}/${g.cols * g.rows}  |  Linha ${row + 1}, coluna ${col + 1}  |  ${cutLabel}${flapLabel}`,
     marks: [
-      ...[left, cutX].flatMap(x => [
+      ...(keepRight ? [left] : [left, right]).flatMap(x => [
         [x, left - 3.5, x, left - 0.5],
         [x, bottom + 0.5, x, bottom + 3.5],
       ]),
-      ...[left, cutY].flatMap(y => [
+      ...(keepBottom ? [left] : [left, bottom]).flatMap(y => [
         [left - 3.5, y, left - 0.5, y],
         [right + 0.5, y, right + 3.5, y],
       ]),
