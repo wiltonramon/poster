@@ -4,6 +4,7 @@ import { decodeImage, validateImageFile } from './image.js';
 
 const byId = id => document.getElementById(id);
 const form = byId('config');
+const settingsFields = byId('poster-settings');
 const view = byId('view');
 const canvas = byId('preview');
 const ctx = canvas.getContext('2d');
@@ -46,6 +47,15 @@ function showPdfProgress(percent) {
   pdfProgressBar.value = percent;
   pdfProgressValue.textContent = percent + '%';
   pdfProgress.hidden = false;
+}
+
+function setExporting(active) {
+  exporting = active;
+  settingsFields.disabled = active;
+  // On mobile, the slider is moved outside the fieldset.
+  imageScale.disabled = active;
+  fileInput.disabled = active;
+  download.disabled = active || !geometry;
 }
 
 function settings() {
@@ -113,8 +123,8 @@ async function openImage(file) {
 }
 
 function refresh() {
-  if (!source) return;
-  if (!exporting) pdfProgress.hidden = true;
+  if (!source || exporting) return;
+  pdfProgress.hidden = true;
   geometry = null;
   download.disabled = true;
   if (!validate()) {
@@ -123,7 +133,7 @@ function refresh() {
     status(field?.validationMessage || 'Verifique a configuração das folhas.', true);
     return;
   }
-  if (!exporting) status();
+  status();
   const data = layout(settings(), source.bitmap.width, source.bitmap.height);
   geometry = data;
   autoOption.textContent = data.recommendation === 'portrait'
@@ -146,7 +156,7 @@ function refresh() {
   updateScaleHelp(data.clipped);
   setPreview(true);
   scheduleDraw();
-  download.disabled = exporting;
+  download.disabled = false;
 }
 
 function scheduleDraw() {
@@ -166,7 +176,7 @@ fileInput.addEventListener('change', event => {
 const drop = byId('drop');
 drop.addEventListener('dragover', event => {
   event.preventDefault();
-  drop.classList.add('drag');
+  if (!exporting) drop.classList.add('drag');
 });
 drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
 drop.addEventListener('drop', event => {
@@ -195,8 +205,7 @@ view.addEventListener('change', scheduleDraw);
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (!source || !geometry || exporting || !validate()) return;
-  exporting = true;
-  download.disabled = fileInput.disabled = true;
+  setExporting(true);
   status();
   showPdfProgress(0);
   try {
@@ -216,8 +225,6 @@ form.addEventListener('submit', async event => {
     pdfProgress.hidden = true;
     status(error.message, true);
   } finally {
-    exporting = false;
-    fileInput.disabled = false;
-    download.disabled = !source || !geometry;
+    setExporting(false);
   }
 });

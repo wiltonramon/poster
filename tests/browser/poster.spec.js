@@ -39,8 +39,26 @@ test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async (
       window.pdfProgressValues.push(...records.map(record => Number(record.oldValue)));
     }).observe(bar, { attributeFilter: ['value'], attributeOldValue: true });
   });
+  let resumePdf;
+  const pdfPaused = new Promise(resolve => { resumePdf = resolve; });
+  await page.route('**/generated/pdf-*.js', async route => {
+    await pdfPaused;
+    await route.continue();
+  });
   const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Baixar PDF para impressão' }).click();
+  const exportButton = page.getByRole('button', { name: 'Baixar PDF para impressão' });
+  const columns = page.locator('input[name="cols"]');
+  try {
+    await exportButton.click();
+    await expect(progress).toBeVisible();
+    await expect(columns).toBeDisabled();
+    await expect(slider).toBeDisabled();
+    await expect(page.locator('#file')).toBeDisabled();
+    await expect(exportButton).toBeDisabled();
+    await expect(page.locator('#pages')).toHaveText('4 · 2 × 2');
+  } finally {
+    resumePdf();
+  }
   const download = await pending;
   await expect(progress).toContainText('100%');
   await expect(progress.getByRole('progressbar', { name: 'PDF gerado.' })).toHaveAttribute('value', '100');
@@ -59,6 +77,10 @@ test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async (
     .map(object => object.dict.lookup(PDFName.of('Width'), PDFNumber).asNumber());
   // Scaling to 160% leaves the central 1000 of the original 1600 pixels in the PDF.
   expect(imageWidths).toEqual([1000]);
+  await expect(columns).toBeEnabled();
+  await expect(slider).toBeEnabled();
+  await expect(page.locator('#file')).toBeEnabled();
+  await expect(exportButton).toBeEnabled();
   await slider.fill('100');
   await expect(scaleHelp).toHaveText('100% segue o ajuste escolhido.');
   await expect(progress).toBeHidden();
