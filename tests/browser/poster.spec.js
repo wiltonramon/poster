@@ -5,6 +5,7 @@ import { jpegHeader, pngHeader } from '../image-fixtures.js';
 
 test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async ({ page }) => {
   await page.goto('/');
+  await expect(page.locator('input[name="margin"]')).toHaveValue('5');
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 1600;
