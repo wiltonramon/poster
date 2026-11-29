@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pôster A4</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #162c27;
+  --muted: #50645d;
+  --line: #d8e1d9;
+  --green: #17664e;
+  --pale: #edf3ec;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #f7f8f3; color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+header { background: #142e26; color: #fff; }
+.header-inner { max-width: 1350px; margin: auto; padding: 32px clamp(18px, 4vw, 55px); }
+h1 { margin: 0; font: 600 clamp(34px, 6vw, 54px)/1.05 Georgia, serif; letter-spacing: -.04em; }
+header p { margin: 10px 0 0; color: #dce8dd; }
+main { max-width: 1350px; margin: auto; padding: 28px clamp(18px, 4vw, 55px); display: grid; grid-template-columns: minmax(280px, 335px) minmax(0, 1fr); gap: 22px; align-items: start; }
+.panel { border: 1px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
+form { padding: 20px; }
+h2 { margin: 0; font-size: 17px; }
+.file-box { position: relative; display: grid; gap: 2px; place-items: center; text-align: center; padding: 16px 8px; margin: 11px 0 19px; border: 1px dashed #8ea798; border-radius: 9px; background: #f2f7f2; cursor: pointer; }
+.file-box:hover, .file-box:focus-within, .file-box.drag { background: #e4f0e7; outline: 2px solid var(--green); }
+.file-box input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.file-box strong { color: var(--green); }
+.file-box small { color: var(--muted); max-width: 100%; overflow-wrap: anywhere; }
+fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 14px 0 0; min-width: 0; }
+legend { padding: 0 8px 0 0; font-weight: 700; }
+.controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.field { display: grid; gap: 4px; font-size: 13px; font-weight: 650; }
+.full { grid-column: 1 / -1; }
+.scale-label { display: flex; justify-content: space-between; gap: 8px; }
+.scale-help { color: var(--muted); font-weight: 400; }
+input[type=range] { width: 100%; margin: 0; accent-color: var(--green); cursor: pointer; }
+input[type=number], select { width: 100%; padding: 8px; border: 1px solid #b8c9be; border-radius: 7px; color: var(--ink); background: white; }
+input, select, button { font: inherit; }
+.check { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.check input { accent-color: var(--green); }
+button { border: 0; border-radius: 8px; padding: 10px 14px; font-weight: 700; }
+.primary { width: 100%; background: var(--green); color: white; margin-top: 16px; cursor: pointer; }
+.primary:hover:not(:disabled) { background: #104c3a; }
+button:disabled { opacity: .55; cursor: default; }
+.tip, .status { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+.error { color: #a12620; }
+.preview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 20px; flex-wrap: wrap; }
+.preview-head select { width: auto; max-width: 100%; }
+.stage {
+  min-height: 470px; display: grid; place-items: center; padding: 24px;
+  background: radial-gradient(circle, #c8d6c9 1px, transparent 1px) 0 0 / 18px 18px, var(--pale);
+  border-block: 1px solid var(--line);
+}
+canvas { display: block; max-width: 100%; height: auto; background: #fff; box-shadow: 0 3px 18px #2e49342b; }
+.empty { max-width: 240px; text-align: center; color: var(--muted); }
+.stats { margin: 0; padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 14px 26px; }
+.stats div { display: grid; gap: 1px; }
+dt { color: var(--muted); font-size: 12px; }
+dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+@media (max-width: 740px) {
+  main { grid-template-columns: 1fr; }
+  .stage { min-height: 280px; padding: 16px; }
+}
+</style>
+</head>
+<body>
+<header><div class="header-inner">
+  <h1>Pôster A4</h1>
+  <p>Divida uma imagem em folhas A4, imprima e monte seu pôster.</p>
+</div></header>
+<main>
+  <form class="panel" id="config">
+    <h2>Imagem</h2>
+    <label class="file-box" id="drop">
+      <input id="file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="Selecionar imagem PNG ou JPEG">
+      <strong>Selecionar imagem</strong>
+      <small id="filename">PNG ou JPG · até 50 MB</small>
+    </label>
+    <fieldset>
+      <legend>Configuração das folhas</legend>
+      <div class="controls">
+        <label class="field">Colunas<input name="cols" type="number" min="1" max="10" value="2" required></label>
+        <label class="field">Linhas<input name="rows" type="number" min="1" max="10" value="2" required></label>
+        <label class="field full">Orientação do A4
+          <select name="orientation"><option value="portrait">Retrato</option><option value="landscape">Paisagem</option></select>
+        </label>
+        <label class="field">Margem (mm)<input name="margin" type="number" min="0" max="30" step="any" value="10" required></label>
+        <label class="field">Sobreposição (mm)<input name="overlap" type="number" min="0" max="25" step="any" value="5" required></label>
+        <label class="field full">Ajuste da imagem
+          <select name="fit"><option value="contain">Imagem inteira, com espaço em branco se necessário</option><option value="cover">Preencher o pôster, com recorte central se necessário</option></select>
+        </label>
+        <div class="field full">
+          <div class="scale-label">
+            <label for="image-scale">Escala da imagem</label>
+            <output id="scale-value" for="image-scale" aria-live="off">100%</output>
+          </div>
+          <input id="image-scale" name="scale" type="range" min="10" max="300" step="1" value="100"
+                 aria-valuetext="100%" aria-describedby="scale-help">
+          <span id="scale-help" class="scale-help">100% segue o ajuste escolhido. Partes que ultrapassam a área do pôster são cortadas.</span>
+        </div>
+        <label class="check full"><input name="guides" type="checkbox" checked> Marcas de corte e numeração</label>
+      </div>
+    </fieldset>
+    <button class="primary" id="export" disabled>Baixar PDF para impressão</button>
+    <p class="status" id="status" role="status" hidden></p>
+    <p class="tip">Na impressão, selecione <strong>A4</strong> e <strong>Tamanho real (100%)</strong>.</p>
+  </form>
+
+  <section class="panel" aria-labelledby="preview-title">
+    <div class="preview-head">
+      <h2 id="preview-title">Prévia</h2>
+      <select id="view" aria-label="Selecionar visão da prévia" hidden><option value="">Pôster montado</option></select>
+    </div>
+    <div class="stage">
+      <p class="empty" id="empty">Selecione uma imagem para ver como ela será dividida entre as folhas.</p>
+      <canvas id="preview" role="img" aria-label="Prévia do pôster dividido em folhas A4" hidden></canvas>
+    </div>
+    <dl class="stats" id="stats" hidden>
+      <div><dt>Folhas A4</dt><dd id="pages"></dd></div>
+      <div><dt>Área montada</dt><dd id="dimensions"></dd></div>
+      <div><dt>Imagem antes do recorte</dt><dd id="image-dimensions"></dd></div>
+      <div><dt>Resolução da imagem na impressão</dt><dd id="ppi"></dd></div>
+    </dl>
+  </section>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
