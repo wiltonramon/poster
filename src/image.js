@@ -53,11 +53,13 @@ export async function validateImageFile(file) {
       throw new Error(invalidImage);
     }
     validateDimensions(png.getUint32(16), png.getUint32(20));
-  } else if (header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) {
-    validateDimensions(...await jpegDimensions(file));
-  } else {
-    throw new Error('Selecione um arquivo PNG ou JPEG válido.');
+    return 'png';
   }
+  if (header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) {
+    validateDimensions(...await jpegDimensions(file));
+    return 'jpeg';
+  }
+  throw new Error('Selecione um arquivo PNG ou JPEG válido.');
 }
 
 export async function decodeImage(file) {

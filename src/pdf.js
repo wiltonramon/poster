@@ -5,6 +5,8 @@ import {
 } from 'pdf-lib';
 import { sheet } from './layout.js';
 import { guideStyle, sheetGuides } from './guides.js';
+import { decodeImage } from './image.js';
+import { jpegForPdf } from './jpeg.js';
 
 const pt = 72 / 25.4;
 const rasterTile = 2048;
@@ -20,7 +22,11 @@ async function embedArtwork(pdf, bitmap, g, onProgress) {
   const tileCount = Math.ceil((right - left) / rasterTile) * Math.ceil((bottom - top) / rasterTile);
 
   // Keep each temporary canvas small on devices with limited canvas memory.
-  const canvas = document.createElement('canvas');
+  const inWorker = typeof document === 'undefined';
+  const canvas = inWorker ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
+  const encodePng = inWorker
+    ? () => canvas.convertToBlob({ type: 'image/png' })
+    : () => new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('O navegador não conseguiu preparar a imagem para impressão.');
   const tiles = [];
@@ -34,7 +40,7 @@ async function embedArtwork(pdf, bitmap, g, onProgress) {
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(bitmap, x, y, width, height, 0, 0, width, height);
-        const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        const png = await encodePng();
         if (!png) throw new Error('Não foi possível preparar a imagem para impressão.');
         tiles.push({
           x: x * scale, y: y * scale, w: width * scale, h: height * scale,
@@ -87,16 +93,35 @@ function drawGuides(page, font, guides, pdfY) {
   }
 }
 
-export async function makePdf(bitmap, g, guides, onProgress) {
+async function prepareArtwork(pdf, source, g, onProgress) {
+  const { file, format, width, height } = source;
+  if (format === 'jpeg' && !g.clipped) {
+    const bytes = jpegForPdf(new Uint8Array(await file.arrayBuffer()), width, height);
+    if (bytes) {
+      const image = await pdf.embedJpg(bytes);
+      onProgress?.(50);
+      return [{ x: 0, y: 0, w: g.drawn_w, h: g.drawn_h, image }];
+    }
+  }
+  const bitmap = source.bitmap ?? await decodeImage(file);
+  try {
+    return await embedArtwork(pdf, bitmap, g, onProgress);
+  } finally {
+    if (!source.bitmap) bitmap.close();
+  }
+}
+
+export async function makePdf(source, g, guides, onProgress) {
   onProgress?.(5);
   const pdf = await PDFDocument.create();
   pdf.setTitle('Pôster A4');
-  const images = await embedArtwork(pdf, bitmap, g, onProgress);
+  const images = await prepareArtwork(pdf, source, g, onProgress);
   const font = guides ? await pdf.embedFont(StandardFonts.Helvetica) : null;
   const m = g.margin;
   const pdfY = y => (g.page_h - y) * pt;
   const pageCount = g.cols * g.rows;
-  if (onProgress) await yieldToBrowser();
+  const yieldForProgress = onProgress && typeof document !== 'undefined';
+  if (yieldForProgress) await yieldToBrowser();
 
   for (let i = 0; i < pageCount; i++) {
     const tile = sheet(g, i);
@@ -117,7 +142,7 @@ export async function makePdf(bitmap, g, guides, onProgress) {
     if (font) drawGuides(page, font, sheetGuides(g, i, tile), pdfY);
     const finished = i + 1;
     onProgress?.(50 + Math.floor(45 * finished / pageCount));
-    if (onProgress && (finished % 8 === 0 || finished === pageCount)) await yieldToBrowser();
+    if (yieldForProgress && (finished % 8 === 0 || finished === pageCount)) await yieldToBrowser();
   }
   return new Blob([await pdf.save()], { type: 'application/pdf' });
 }

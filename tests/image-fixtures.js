@@ -20,3 +20,17 @@ export function jpegHeader(width, height, { frame = 0xc0, metadataLengths = [] }
   sof.writeUInt16BE(width, 7);
   return Buffer.concat([Buffer.from([0xff, 0xd8]), ...metadata, sof, Buffer.from([0xff, 0xd9])]);
 }
+
+export function jpegSegment(marker, payload) {
+  const header = Buffer.from([0xff, marker, 0, 0]);
+  header.writeUInt16BE(payload.length + 2, 2);
+  return Buffer.concat([header, payload]);
+}
+
+export function exifOrientation(orientation) {
+  const tiff = Buffer.from([
+    0x49, 0x49, 42, 0, 8, 0, 0, 0,
+    1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0,
+  ]);
+  return jpegSegment(0xe1, Buffer.concat([Buffer.from('Exif\0\0'), tiff]));
+}

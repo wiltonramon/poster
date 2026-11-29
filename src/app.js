@@ -1,6 +1,7 @@
 import { layout, sheet } from './layout.js';
 import { drawPreview } from './preview.js';
 import { decodeImage, validateImageFile } from './image.js';
+import { exportPdf } from './export-pdf.js';
 
 const byId = id => document.getElementById(id);
 const form = byId('config');
@@ -108,14 +109,14 @@ async function openImage(file) {
   byId('filename').textContent = file.name;
   status('Carregando imagem…');
   try {
-    await validateImageFile(file);
+    const format = await validateImageFile(file);
     if (version !== loadVersion) return;
     const bitmap = await decodeImage(file);
     if (version !== loadVersion) {
       bitmap.close();
       return;
     }
-    source = { file, bitmap };
+    source = { file, format, bitmap, width: bitmap.width, height: bitmap.height };
     refresh();
   } catch (error) {
     if (version === loadVersion) status(error.message, true);
@@ -134,7 +135,7 @@ function refresh() {
     return;
   }
   status();
-  const data = layout(settings(), source.bitmap.width, source.bitmap.height);
+  const data = layout(settings(), source.width, source.height);
   geometry = data;
   autoOption.textContent = data.recommendation === 'portrait'
     ? 'Automática · Retrato' : 'Automática · Paisagem';
@@ -209,11 +210,9 @@ form.addEventListener('submit', async event => {
   status();
   showPdfProgress(0);
   try {
-    const { file, bitmap } = source;
-    const currentLayout = geometry;
+    const { file } = source;
     const guides = form.elements.guides.checked;
-    const { makePdf } = await import('./pdf.js');
-    const blob = await makePdf(bitmap, currentLayout, guides, showPdfProgress);
+    const blob = await exportPdf(source, geometry, guides, showPdfProgress);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;

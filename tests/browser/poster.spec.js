@@ -1,9 +1,50 @@
 import { expect, test } from '@playwright/test';
 import { PDFDocument, PDFName, PDFNumber, PDFRawStream } from 'pdf-lib';
 import { buffer } from 'node:stream/consumers';
-import { jpegHeader, pngHeader } from '../image-fixtures.js';
+import { exifOrientation, jpegHeader, jpegSegment, pngHeader } from '../image-fixtures.js';
+
+function pdfImages(pdf) {
+  return pdf.context.enumerateIndirectObjects()
+    .map(([, object]) => object)
+    .filter(object => object instanceof PDFRawStream && object.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'));
+}
+
+async function downloadPdf(page) {
+  const pending = page.waitForEvent('download');
+  await page.locator('#export').click();
+  return PDFDocument.load(await buffer(await (await pending).createReadStream()));
+}
+
+async function makeJpeg(page) {
+  const jpeg = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 300;
+    canvas.height = 150;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#173f73';
+    ctx.fillRect(0, 0, 300, 150);
+    ctx.fillStyle = '#e9a759';
+    ctx.fillRect(150, 0, 150, 150);
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  });
+  const bytes = Buffer.from(jpeg, 'base64');
+  // Chromium can add an sRGB ICC segment after JFIF. Use a fixture without a profile.
+  const next = 4 + bytes.readUInt16BE(4);
+  if (bytes[next] === 0xff && bytes[next + 1] === 0xe2) {
+    return Buffer.concat([bytes.subarray(0, next), bytes.subarray(next + 2 + bytes.readUInt16BE(next + 2))]);
+  }
+  return bytes;
+}
 
 test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.mainCanvasEncodes = 0;
+    const encode = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      window.mainCanvasEncodes++;
+      return encode.apply(this, args);
+    };
+  });
   await page.goto('/');
   await expect(page.locator('input[name="margin"]')).toHaveValue('5');
   const png = await page.evaluate(() => {
@@ -41,7 +82,7 @@ test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async (
   });
   let resumePdf;
   const pdfPaused = new Promise(resolve => { resumePdf = resolve; });
-  await page.route('**/generated/pdf-*.js', async route => {
+  await page.context().route('**/generated/pdf-worker.js', async route => {
     await pdfPaused;
     await route.continue();
   });
@@ -60,6 +101,7 @@ test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async (
     resumePdf();
   }
   const download = await pending;
+  expect(await page.evaluate(() => window.mainCanvasEncodes)).toBe(0);
   await expect(progress).toContainText('100%');
   await expect(progress.getByRole('progressbar', { name: 'PDF gerado.' })).toHaveAttribute('value', '100');
   const values = await page.evaluate(() => window.pdfProgressValues);
@@ -71,9 +113,7 @@ test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async (
     expect(sheet.getWidth() * 25.4 / 72).toBeCloseTo(297, 5);
     expect(sheet.getHeight() * 25.4 / 72).toBeCloseTo(210, 5);
   }
-  const imageWidths = pdf.context.enumerateIndirectObjects()
-    .map(([, object]) => object)
-    .filter(object => object instanceof PDFRawStream && object.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'))
+  const imageWidths = pdfImages(pdf)
     .map(object => object.dict.lookup(PDFName.of('Width'), PDFNumber).asNumber());
   // Scaling to 160% leaves the central 1000 of the original 1600 pixels in the PDF.
   expect(imageWidths).toEqual([1000]);
@@ -84,6 +124,43 @@ test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async (
   await slider.fill('100');
   await expect(scaleHelp).toHaveText('100% segue o ajuste escolhido.');
   await expect(progress).toBeHidden();
+});
+
+test('usa a compressão JPEG original, exclui metadados e recorta pelo raster quando necessário', async ({ page }) => {
+  await page.goto('/');
+  const jpeg = await makeJpeg(page);
+  const tag = Buffer.from('private-poster-metadata');
+  const marked = Buffer.concat([
+    jpeg.subarray(0, 2), exifOrientation(1), jpegSegment(0xfe, tag), jpeg.subarray(2), tag,
+  ]);
+  await page.locator('#file').setInputFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer: marked });
+  const direct = await downloadPdf(page);
+  expect(direct.getPageCount()).toBe(4);
+  const [image, ...others] = pdfImages(direct);
+  expect(others).toHaveLength(0);
+  expect(image.dict.get(PDFName.of('Filter'))).toBe(PDFName.of('DCTDecode'));
+  expect(Buffer.from(image.getContents()).includes(tag)).toBe(false);
+  expect(Buffer.from(image.getContents()).includes(Buffer.from('Exif\0\0'))).toBe(false);
+
+  await page.locator('#image-scale').fill('160');
+  const cropped = await downloadPdf(page);
+  const [croppedImage] = pdfImages(cropped);
+  expect(croppedImage.dict.get(PDFName.of('Filter'))).toBe(PDFName.of('FlateDecode'));
+  expect(croppedImage.dict.lookup(PDFName.of('Width'), PDFNumber).asNumber()).toBe(188);
+});
+
+test('preserva a rotação EXIF na exportação sem OffscreenCanvas', async ({ page }) => {
+  await page.addInitScript(() => { window.OffscreenCanvas = undefined; });
+  await page.goto('/');
+  const jpeg = await makeJpeg(page);
+  const rotated = Buffer.concat([jpeg.subarray(0, 2), exifOrientation(6), jpeg.subarray(2)]);
+  await page.locator('#file').setInputFiles({ name: 'gira.jpg', mimeType: 'image/jpeg', buffer: rotated });
+  await expect(page.locator('select[name="orientation"] option:checked')).toHaveText('Automática · Retrato');
+  const pdf = await downloadPdf(page);
+  const [image] = pdfImages(pdf);
+  expect(image.dict.get(PDFName.of('Filter'))).toBe(PDFName.of('FlateDecode'));
+  expect(image.dict.lookup(PDFName.of('Width'), PDFNumber).asNumber()).toBe(150);
+  expect(image.dict.lookup(PDFName.of('Height'), PDFNumber).asNumber()).toBe(300);
 });
 
 test('delimita as margens na prévia montada e na folha individual', async ({ page }) => {

@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 const outdir = 'public/generated';
 await rm(outdir, { recursive: true, force: true });
 await build({
-  entryPoints: ['src/app.js'],
+  entryPoints: ['src/app.js', 'src/pdf-worker.js'],
   outdir,
   bundle: true,
   splitting: true,

@@ -42,4 +42,4 @@ O Worker `poster` usa Cloudflare Workers Static Assets. Configure Workers Builds
 | Comando de deploy | `npx wrangler deploy` |
 | Branch de produção | `main` |
 
-O build separa o código da interface e o módulo de PDF. O navegador carrega esse módulo ao exportar pela primeira vez. O Wrangler publica a pasta `public`. Commits na branch de produção acionam o próximo deploy pelo Workers Builds.
+O build separa a interface do código de exportação. A geração roda em um Web Worker quando o navegador oferece suporte a `OffscreenCanvas`. JPEGs compatíveis, sem recorte, entram no PDF com a compressão original e com os metadados removidos. O Wrangler publica a pasta `public`. Commits na branch de produção acionam o próximo deploy pelo Workers Builds.
