@@ -64,6 +64,42 @@ test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async (
   await expect(progress).toBeHidden();
 });
 
+test('delimita as margens na prévia montada e na folha individual', async ({ page }) => {
+  await page.goto('/');
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#193244';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.locator('select[name="fit"]').selectOption('cover');
+  await page.getByRole('checkbox', { name: 'Marcas de corte e numeração' }).uncheck();
+  await page.locator('#file').setInputFiles({
+    name: 'margens.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(png, 'base64'),
+  });
+
+  const preview = page.locator('#preview');
+  const legend = page.locator('#margin-legend');
+  const colors = () => preview.evaluate(canvas => {
+    const ctx = canvas.getContext('2d');
+    const y = Math.floor(canvas.height / 4);
+    return [2, Math.floor(canvas.width / 4)].map(x => [...ctx.getImageData(x, y, 1, 1).data]);
+  });
+  const marginColor = [229, 238, 232, 255];
+  const imageColor = [25, 50, 68, 255];
+  await expect(legend).toBeVisible();
+  await expect.poll(colors).toEqual([marginColor, imageColor]);
+  await page.locator('#view').selectOption('0');
+  await expect.poll(colors).toEqual([marginColor, imageColor]);
+
+  await page.locator('input[name="margin"]').fill('0');
+  await expect(legend).toBeHidden();
+  await expect.poll(colors).toEqual([imageColor, imageColor]);
+});
+
 test('bloqueia PNG e JPEG grandes antes de chamar o decodificador do navegador', async ({ page }) => {
   await page.addInitScript(() => {
     window.decodeAttempts = 0;

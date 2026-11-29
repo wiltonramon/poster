@@ -63,6 +63,8 @@ button:disabled { opacity: .55; cursor: default; }
   border-block: 1px solid var(--line);
 }
 canvas { display: block; max-width: 100%; height: auto; background: #fff; box-shadow: 0 3px 18px #2e49342b; }
+.margin-legend { display: flex; align-items: center; gap: 7px; margin: 0; padding: 10px 20px 0; color: var(--muted); font-size: 12px; }
+.margin-legend::before { content: ''; width: 12px; height: 9px; border: 1px solid #39765d; border-radius: 2px; background: #e5eee8; }
 .empty { max-width: 240px; text-align: center; color: var(--muted); }
 .stats { margin: 0; padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 14px 26px; }
 .stats div { display: grid; gap: 1px; }
@@ -143,9 +145,10 @@ footer { max-width: 1350px; margin: auto; padding: 0 clamp(18px, 4vw, 55px) 24px
     </div>
     <div class="stage">
       <p class="empty" id="empty">Selecione uma imagem para ver como ela será dividida entre as folhas.</p>
-      <canvas id="preview" role="img" aria-label="Prévia do pôster dividido em folhas A4" hidden></canvas>
+      <canvas id="preview" role="img" aria-label="Prévia do pôster dividido em folhas A4" aria-describedby="margin-legend" hidden></canvas>
     </div>
     <div class="scale-slot" id="mobile-scale-slot"></div>
+    <p class="margin-legend" id="margin-legend" hidden>Margem da folha</p>
     <dl class="stats" id="stats" hidden>
       <div><dt>Folhas A4</dt><dd id="pages"></dd></div>
       <div><dt>Área montada</dt><dd id="dimensions"></dd></div>

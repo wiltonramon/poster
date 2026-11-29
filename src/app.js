@@ -70,6 +70,7 @@ function validate() {
 
 function setPreview(visible, message) {
   for (const element of previewDetails) element.hidden = !visible;
+  byId('margin-legend').hidden = !visible || geometry.margin === 0;
   empty.hidden = visible;
   if (!visible) {
     empty.textContent = message;
