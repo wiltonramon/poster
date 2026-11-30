@@ -9,6 +9,13 @@ function pdfImages(pdf) {
     .filter(object => object instanceof PDFRawStream && object.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'));
 }
 
+function pdfPageCommands(pdf, index) {
+  const content = pdf.getPage(index).node.Contents().lookup(0, PDFRawStream);
+  return Buffer.from(decodePDFRawStream(content).decode()).toString('ascii');
+}
+
+const glueTab = Buffer.from('ABA DE COLAGEM').toString('hex').toUpperCase();
+
 async function downloadPdf(page) {
   const pending = page.waitForEvent('download');
   await page.locator('#export').click();
@@ -215,12 +222,14 @@ test('exclui fundos quase brancos e preserva detalhes leves e a sobreposição',
   await expect(page.locator('#status')).toHaveText('1 folha em branco excluída.');
   const labels = ['1/4  |  Linha 1, coluna 1', '2/4  |  Linha 1, coluna 2', '4/4  |  Linha 2, coluna 2'];
   for (const [index, label] of labels.entries()) {
-    const contents = pdf.getPage(index).node.Contents().lookup(0, PDFRawStream);
-    const text = Buffer.from(decodePDFRawStream(contents).decode()).toString('ascii');
+    const text = pdfPageCommands(pdf, index);
     expect(text).toContain(Buffer.from(label).toString('hex').toUpperCase());
+    expect(text.split(glueTab).length - 1).toBe([1, 1, 0][index]);
   }
   await excludeBlank.uncheck();
-  expect((await downloadPdf(page)).getPageCount()).toBe(4);
+  const fullPdf = await downloadPdf(page);
+  expect(fullPdf.getPageCount()).toBe(4);
+  expect(pdfPageCommands(fullPdf, 0).split(glueTab).length - 1).toBe(2);
   await expect(page.locator('#status')).toBeHidden();
   await excludeBlank.check();
   expect((await downloadPdf(page)).getPageCount()).toBe(3);
@@ -236,6 +245,7 @@ test('omite as folhas fora da imagem reduzida também sem OffscreenCanvas', asyn
   await page.locator('#image-scale').fill('25');
   const pdf = await downloadPdf(page);
   expect(pdf.getPageCount()).toBe(1);
+  expect(pdfPageCommands(pdf, 0)).not.toContain(glueTab);
   await expect(page.locator('#status')).toHaveText('8 folhas em branco excluídas.');
   expect(pdfImages(pdf)[0].dict.get(PDFName.of('Filter'))).toBe(PDFName.of('DCTDecode'));
   await page.getByRole('checkbox', { name: 'Excluir folhas em branco' }).uncheck();
@@ -256,6 +266,67 @@ test('avisa quando todas as folhas estão transparentes sem iniciar download', a
   expect(downloaded).toBe(false);
   await page.getByRole('checkbox', { name: 'Excluir folhas em branco' }).uncheck();
   expect((await downloadPdf(page)).getPageCount()).toBe(4);
+});
+
+test('cancela um Worker sem resposta e permite uma nova exportação', async ({ page }) => {
+  const workerUrl = '**/generated/pdf-worker.js';
+  await page.context().route(workerUrl, route => route.fulfill({
+    contentType: 'text/javascript',
+    body: `self.postMessage({type:'ready',supported:true,blankPagesOption:true,neighborGuides:true});
+           self.onmessage = () => self.postMessage({type:'progress',percent:20});`,
+  }));
+  await page.goto('/');
+  await page.locator('#file').setInputFiles({ name: 'cancelar.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(page) });
+  const exportButton = page.locator('#export');
+  const cancelButton = page.getByRole('button', { name: 'Cancelar', exact: true });
+  let downloads = 0;
+  page.on('download', () => { downloads++; });
+  const pendingWorker = page.waitForEvent('worker');
+  await exportButton.click();
+  const worker = await pendingWorker;
+  await expect(page.locator('#pdf-progress-value')).toHaveText('20%');
+  const closed = new Promise(resolve => worker.once('close', resolve));
+  await cancelButton.click();
+  await closed;
+  await expect(page.locator('#status')).toHaveText('Geração do PDF cancelada.');
+  await expect(cancelButton).toBeHidden();
+  await expect(exportButton).toBeEnabled();
+  await expect(page.locator('input[name="rows"]')).toBeEnabled();
+  expect(downloads).toBe(0);
+
+  await page.context().unroute(workerUrl);
+  expect((await downloadPdf(page)).getPageCount()).toBe(4);
+  expect(downloads).toBe(1);
+});
+
+test('descarta uma exportação cancelada mesmo se o navegador terminar a imagem depois', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.OffscreenCanvas = undefined;
+    const encode = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      window.finishEncoding = () => encode.apply(this, args);
+      HTMLCanvasElement.prototype.toBlob = encode;
+    };
+  });
+  await page.goto('/');
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL().split(',')[1];
+  });
+  await page.locator('#file').setInputFiles({
+    name: 'cancelar.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
+  });
+  let downloads = 0;
+  page.on('download', () => { downloads++; });
+  await page.locator('#export').click();
+  await page.waitForFunction(() => typeof window.finishEncoding === 'function');
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await expect(page.locator('#status')).toHaveText('Geração do PDF cancelada.');
+  await expect(page.locator('#export')).toBeEnabled();
+  await page.evaluate(() => window.finishEncoding());
+  expect((await downloadPdf(page)).getPageCount()).toBe(4);
+  expect(downloads).toBe(1);
 });
 
 test('delimita as margens na prévia montada e na folha individual', async ({ page }) => {

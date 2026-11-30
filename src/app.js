@@ -10,6 +10,7 @@ const view = byId('view');
 const canvas = byId('preview');
 const ctx = canvas.getContext('2d');
 const download = byId('export');
+const cancelExport = byId('cancel-export');
 const pdfProgress = byId('pdf-progress');
 const pdfProgressLabel = byId('pdf-progress-label');
 const pdfProgressBar = byId('pdf-progress-bar');
@@ -28,7 +29,7 @@ const numberFormat = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 2});
 let source = null;
 let geometry = null;
 let loadVersion = 0;
-let exporting = false;
+let exportController = null;
 let frame = null;
 
 function dimensions(width, height) {
@@ -50,13 +51,16 @@ function showPdfProgress(percent) {
   pdfProgress.hidden = false;
 }
 
-function setExporting(active) {
-  exporting = active;
+function setExporting(controller) {
+  exportController = controller;
+  const active = controller !== null;
   settingsFields.disabled = active;
   // On mobile, the slider is moved outside the fieldset.
   imageScale.disabled = active;
   fileInput.disabled = active;
   download.disabled = active || !geometry;
+  cancelExport.hidden = !active;
+  cancelExport.disabled = !active;
 }
 
 function settings() {
@@ -98,7 +102,7 @@ function updateScaleHelp(clipped) {
 }
 
 async function openImage(file) {
-  if (!file || exporting) return;
+  if (!file || exportController) return;
   const version = ++loadVersion;
   source?.bitmap.close();
   source = geometry = null;
@@ -124,7 +128,7 @@ async function openImage(file) {
 }
 
 function refresh() {
-  if (!source || exporting) return;
+  if (!source || exportController) return;
   pdfProgress.hidden = true;
   geometry = null;
   download.disabled = true;
@@ -177,7 +181,7 @@ fileInput.addEventListener('change', event => {
 const drop = byId('drop');
 drop.addEventListener('dragover', event => {
   event.preventDefault();
-  if (!exporting) drop.classList.add('drag');
+  if (!exportController) drop.classList.add('drag');
 });
 drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
 drop.addEventListener('drop', event => {
@@ -211,10 +215,16 @@ form.addEventListener('input', event => {
   if (event.target !== fileInput && event.target !== imageScale) refresh();
 });
 view.addEventListener('change', scheduleDraw);
+cancelExport.addEventListener('click', () => {
+  cancelExport.disabled = true;
+  exportController?.abort();
+});
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!source || !geometry || exporting || !validate()) return;
-  setExporting(true);
+  if (!source || !geometry || exportController || !validate()) return;
+  const controller = new AbortController();
+  const { signal } = controller;
+  setExporting(controller);
   status();
   showPdfProgress(0);
   try {
@@ -223,7 +233,8 @@ form.addEventListener('submit', async event => {
       guides: form.elements.guides.checked,
       excludeBlank: form.elements.excludeBlank.checked,
     };
-    const { blob, skippedPages } = await exportPdf(source, geometry, options, showPdfProgress);
+    const { blob, skippedPages } = await exportPdf(source, geometry, options, showPdfProgress, signal);
+    signal.throwIfAborted();
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -236,8 +247,10 @@ form.addEventListener('submit', async event => {
     }
   } catch (error) {
     pdfProgress.hidden = true;
-    status(error.message, true);
+    if (signal.aborted) status('Geração do PDF cancelada.');
+    else status(error.message, true);
   } finally {
-    setExporting(false);
+    setExporting(null);
+    if (signal.aborted) download.focus({ preventScroll: true });
   }
 });

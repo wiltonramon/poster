@@ -2,7 +2,7 @@
 
 Divida uma imagem PNG ou JPG em folhas A4 e baixe o pôster em PDF. Escolha a grade, a orientação, as margens, a sobreposição e a escala da imagem. A orientação automática compara as áreas montadas em retrato e paisagem com a proporção da imagem. Também é possível selecionar a orientação manualmente. A prévia mostra o pôster completo e cada folha. O aplicativo processa as imagens no navegador.
 
-Para imprimir, use papel A4 e selecione **Tamanho real (100%)**. Com as marcas de corte ativadas, cada folha mostra linhas tracejadas com ícones de tesoura nas bordas a cortar e identifica as abas de colagem. Corte a margem superior e a esquerda de todas as folhas. Corte a margem direita na última coluna e a inferior na última linha. As demais bordas direitas e inferiores servem como abas de colagem.
+Para imprimir, use papel A4 e selecione **Tamanho real (100%)**. Com as marcas de corte ativadas, cada folha mostra linhas tracejadas com ícones de tesoura nas bordas a cortar e identifica as abas de colagem. Corte a margem superior e a esquerda de todas as folhas. Preserve a aba da direita ou de baixo quando houver uma folha impressa na posição vizinha correspondente. Corte as demais bordas pelas linhas tracejadas.
 
 Monte da esquerda para a direita e de cima para baixo. Cole cada folha por cima das abas à sua esquerda e acima dela. Se houver sobreposição, alinhe a imagem repetida antes de colar.
 

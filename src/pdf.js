@@ -13,7 +13,10 @@ const rasterTile = 2048;
 const scanTile = 512;
 // A near-white background can contain small RGB variations from the source image.
 const paperWhite = 253;
-const yieldToBrowser = () => new Promise(resolve => setTimeout(resolve, 0));
+async function yieldToBrowser(signal) {
+  await new Promise(resolve => setTimeout(resolve, 0));
+  signal?.throwIfAborted();
+}
 const inWorker = typeof document === 'undefined';
 
 function createCanvas(size) {
@@ -34,7 +37,7 @@ function hasInk(ctx, bitmap, x, y, width, height) {
   return false;
 }
 
-async function sheetHasInk(ctx, bitmap, g, tile, yieldForProgress) {
+async function sheetHasInk(ctx, bitmap, g, tile, yieldForProgress, signal) {
   const scale = g.drawn_w / bitmap.width;
   const m = g.margin;
   const epsilon = 1e-7;
@@ -56,7 +59,7 @@ async function sheetHasInk(ctx, bitmap, g, tile, yieldForProgress) {
         return true;
       }
       if (yieldForProgress && performance.now() - lastYield >= 16) {
-        await yieldToBrowser();
+        await yieldToBrowser(signal);
         lastYield = performance.now();
       }
     }
@@ -64,7 +67,7 @@ async function sheetHasInk(ctx, bitmap, g, tile, yieldForProgress) {
   return false;
 }
 
-async function printableSheets(bitmap, g, sheets, onProgress) {
+async function printableSheets(bitmap, g, sheets, onProgress, signal) {
   const canvas = createCanvas(scanTile);
   const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   if (!ctx) throw new Error('O navegador não conseguiu verificar as folhas em branco.');
@@ -74,9 +77,9 @@ async function printableSheets(bitmap, g, sheets, onProgress) {
   try {
     for (const page of sheets) {
       const { index, tile } = page;
-      if (await sheetHasInk(ctx, bitmap, g, tile, yieldForProgress)) printable.push(page);
+      if (await sheetHasInk(ctx, bitmap, g, tile, yieldForProgress, signal)) printable.push(page);
       onProgress?.(5 + Math.floor(15 * (index + 1) / total));
-      if (yieldForProgress && ((index + 1) % 8 === 0 || index + 1 === total)) await yieldToBrowser();
+      if (yieldForProgress && ((index + 1) % 8 === 0 || index + 1 === total)) await yieldToBrowser(signal);
     }
   } finally {
     canvas.width = canvas.height = 0;
@@ -84,7 +87,7 @@ async function printableSheets(bitmap, g, sheets, onProgress) {
   return printable;
 }
 
-async function embedArtwork(pdf, bitmap, g, onProgress) {
+async function embedArtwork(pdf, bitmap, g, onProgress, signal) {
   // Skip pixels outside the assembled poster, retaining the pixels that cross its edges.
   const scale = g.drawn_w / bitmap.width;
   const left = Math.max(0, Math.floor(-g.x / scale));
@@ -112,6 +115,7 @@ async function embedArtwork(pdf, bitmap, g, onProgress) {
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(bitmap, x, y, width, height, 0, 0, width, height);
         const png = await encodePng();
+        signal?.throwIfAborted();
         if (!png) throw new Error('Não foi possível preparar a imagem para impressão.');
         tiles.push({
           x: x * scale, y: y * scale, w: width * scale, h: height * scale,
@@ -164,18 +168,21 @@ function drawGuides(page, font, guides, pdfY) {
   }
 }
 
-async function prepareArtwork(pdf, source, g, excludeBlank, onProgress) {
+async function prepareArtwork(pdf, source, g, excludeBlank, onProgress, signal) {
   const { file, format, width, height } = source;
   let bitmap = source.bitmap;
   let sheets = Array.from({ length: g.cols * g.rows }, (_, index) => ({ index, tile: sheet(g, index) }));
   try {
     if (excludeBlank) {
       bitmap ??= await decodeImage(file);
-      sheets = await printableSheets(bitmap, g, sheets, onProgress);
+      signal?.throwIfAborted();
+      sheets = await printableSheets(bitmap, g, sheets, onProgress, signal);
       if (sheets.length === 0) throw new Error('Todas as folhas estão em branco. Ajuste a imagem ou desmarque “Excluir folhas em branco”.');
     }
     if (format === 'jpeg' && !g.clipped) {
-      const bytes = jpegForPdf(new Uint8Array(await file.arrayBuffer()), width, height);
+      const original = await file.arrayBuffer();
+      signal?.throwIfAborted();
+      const bytes = jpegForPdf(new Uint8Array(original), width, height);
       if (bytes) {
         const image = await pdf.embedJpg(bytes);
         onProgress?.(50);
@@ -183,23 +190,26 @@ async function prepareArtwork(pdf, source, g, excludeBlank, onProgress) {
       }
     }
     bitmap ??= await decodeImage(file);
-    return { sheets, images: await embedArtwork(pdf, bitmap, g, onProgress) };
+    signal?.throwIfAborted();
+    return { sheets, images: await embedArtwork(pdf, bitmap, g, onProgress, signal) };
   } finally {
     if (!source.bitmap) bitmap?.close();
   }
 }
 
-export async function makePdf(source, g, { guides, excludeBlank = true }, onProgress) {
+export async function makePdf(source, g, { guides, excludeBlank = true }, onProgress, signal) {
+  signal?.throwIfAborted();
   onProgress?.(5);
   const pdf = await PDFDocument.create();
   pdf.setTitle('Pôster A4');
-  const { sheets, images } = await prepareArtwork(pdf, source, g, excludeBlank, onProgress);
+  const { sheets, images } = await prepareArtwork(pdf, source, g, excludeBlank, onProgress, signal);
   const font = guides ? await pdf.embedFont(StandardFonts.Helvetica) : null;
   const m = g.margin;
   const pdfY = y => (g.page_h - y) * pt;
   const pageCount = sheets.length;
+  const printedSheets = font && excludeBlank ? new Set(sheets.map(({ index }) => index)) : undefined;
   const yieldForProgress = onProgress && !inWorker;
-  if (yieldForProgress) await yieldToBrowser();
+  if (yieldForProgress) await yieldToBrowser(signal);
 
   for (let i = 0; i < pageCount; i++) {
     const { index, tile } = sheets[i];
@@ -217,13 +227,15 @@ export async function makePdf(source, g, { guides, excludeBlank = true }, onProg
     }
     page.pushOperators(popGraphicsState());
 
-    if (font) drawGuides(page, font, sheetGuides(g, index, tile), pdfY);
+    if (font) drawGuides(page, font, sheetGuides(g, index, tile, printedSheets), pdfY);
     const finished = i + 1;
     onProgress?.(50 + Math.floor(45 * finished / pageCount));
-    if (yieldForProgress && (finished % 8 === 0 || finished === pageCount)) await yieldToBrowser();
+    if (yieldForProgress && (finished % 8 === 0 || finished === pageCount)) await yieldToBrowser(signal);
   }
+  const bytes = await pdf.save();
+  signal?.throwIfAborted();
   return {
-    blob: new Blob([await pdf.save()], { type: 'application/pdf' }),
+    blob: new Blob([bytes], { type: 'application/pdf' }),
     skippedPages: g.cols * g.rows - pageCount,
   };
 }

@@ -14,6 +14,7 @@ self.addEventListener('message', async ({ data: { source, geometry, guides, excl
 self.postMessage({
   type: 'ready',
   blankPagesOption: true,
+  neighborGuides: true,
   supported: typeof OffscreenCanvas !== 'undefined' &&
     typeof OffscreenCanvas.prototype.convertToBlob === 'function' &&
     typeof createImageBitmap === 'function',

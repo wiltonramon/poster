@@ -1,4 +1,18 @@
-async function exportInWorker(source, geometry, options, onProgress) {
+async function untilAbort(task, signal) {
+  signal.throwIfAborted();
+  let onAbort;
+  const aborted = new Promise((resolve, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([task(), aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
+async function exportInWorker(source, geometry, options, onProgress, signal) {
   if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return null;
   let worker;
   try {
@@ -8,7 +22,7 @@ async function exportInWorker(source, geometry, options, onProgress) {
   }
 
   try {
-    return await new Promise((resolve, reject) => {
+    return await untilAbort(() => new Promise((resolve, reject) => {
       let started = false;
       function workerFailed(event) {
         event.preventDefault();
@@ -20,7 +34,8 @@ async function exportInWorker(source, geometry, options, onProgress) {
       worker.onmessage = ({ data }) => {
         switch (data.type) {
           case 'ready': {
-            if (!data.supported || (!options.excludeBlank && !data.blankPagesOption)) {
+            if (!data.supported || (!options.excludeBlank && !data.blankPagesOption) ||
+                (options.guides && options.excludeBlank && !data.neighborGuides)) {
               resolve(null);
               break;
             }
@@ -45,16 +60,22 @@ async function exportInWorker(source, geometry, options, onProgress) {
             break;
         }
       };
-    });
+    }), signal);
   } finally {
     worker.terminate();
   }
 }
 
-export async function exportPdf(source, geometry, options, onProgress) {
-  const result = await exportInWorker(source, geometry, options, onProgress);
+export async function exportPdf(source, geometry, options, onProgress, signal) {
+  signal.throwIfAborted();
+  const reportProgress = percent => {
+    if (!signal.aborted) onProgress(percent);
+  };
+  const result = await exportInWorker(source, geometry, options, reportProgress, signal);
   if (result) return result;
 
-  const { makePdf } = await import('./pdf.js');
-  return makePdf(source, geometry, options, onProgress);
+  return untilAbort(async () => {
+    const { makePdf } = await import('./pdf.js');
+    return makePdf(source, geometry, options, reportProgress, signal);
+  }, signal);
 }
