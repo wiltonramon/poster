@@ -126,6 +126,30 @@ test('exporta um PDF A4 com a escala escolhida junto à prévia móvel', async (
   await expect(progress).toBeHidden();
 });
 
+test('transfere o foco de Linhas para a escala ao arrastar com toque', async ({ page }) => {
+  await page.goto('/');
+  const jpeg = await makeJpeg(page);
+  await page.locator('#file').setInputFiles({ name: 'escala.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await expect(page.locator('#preview')).toBeVisible();
+  const rows = page.locator('input[name="rows"]');
+  await rows.tap();
+  await expect(rows).toBeFocused();
+  const slider = page.locator('#mobile-scale-slot #image-scale');
+  await slider.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await slider.boundingBox();
+  const cdp = await page.context().newCDPSession(page);
+  function point(fraction) {
+    return { x: x + fraction * width, y: y + height / 2 };
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(0.31)] });
+  await expect(slider).toBeFocused();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(0.68)] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(slider).toBeFocused();
+  expect(Number(await slider.inputValue())).toBeGreaterThan(150);
+  await expect(rows).toHaveValue('2');
+});
+
 test('usa a compressão JPEG original, exclui metadados e recorta pelo raster quando necessário', async ({ page }) => {
   await page.goto('/');
   const jpeg = await makeJpeg(page);

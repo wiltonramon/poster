@@ -193,6 +193,14 @@ function placeScaleControl() {
 mobile.addEventListener('change', placeScaleControl);
 placeScaleControl();
 
+imageScale.addEventListener('pointerdown', event => {
+  const active = document.activeElement;
+  // A touch drag can change a range input without moving focus away from a number field.
+  if (event.pointerType === 'touch' && event.isPrimary && active?.form === form && active.type === 'number') {
+    imageScale.focus({ preventScroll: true });
+  }
+});
+
 imageScale.addEventListener('input', () => {
   const percent = imageScale.value + '%';
   byId('scale-value').textContent = percent;
