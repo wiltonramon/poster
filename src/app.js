@@ -212,7 +212,7 @@ form.addEventListener('submit', async event => {
   try {
     const { file } = source;
     const guides = form.elements.guides.checked;
-    const blob = await exportPdf(source, geometry, guides, showPdfProgress);
+    const { blob, skippedPages } = await exportPdf(source, geometry, guides, showPdfProgress);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -220,6 +220,9 @@ form.addEventListener('submit', async event => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
     showPdfProgress(100);
+    if (skippedPages > 0) {
+      status(skippedPages === 1 ? '1 folha em branco excluída.' : `${skippedPages} folhas em branco excluídas.`);
+    }
   } catch (error) {
     pdfProgress.hidden = true;
     status(error.message, true);

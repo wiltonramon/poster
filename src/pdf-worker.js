@@ -2,10 +2,10 @@ import { makePdf } from './pdf.js';
 
 self.addEventListener('message', async ({ data: { source, geometry, guides } }) => {
   try {
-    const blob = await makePdf(source, geometry, guides, percent => {
+    const { blob, skippedPages } = await makePdf(source, geometry, guides, percent => {
       self.postMessage({ type: 'progress', percent });
     });
-    self.postMessage({ type: 'done', blob });
+    self.postMessage({ type: 'done', blob, skippedPages });
   } catch (error) {
     self.postMessage({ type: 'error', message: error.message });
   }

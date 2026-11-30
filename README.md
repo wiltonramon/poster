@@ -6,6 +6,8 @@ Para imprimir, use papel A4 e selecione **Tamanho real (100%)**. Com as marcas d
 
 Monte da esquerda para a direita e de cima para baixo. Cole cada folha por cima das abas à sua esquerda e acima dela. Se houver sobreposição, alinhe a imagem repetida antes de colar.
 
+O PDF exclui folhas sem conteúdo visível, inclusive as que têm apenas áreas brancas ou transparentes. A numeração das folhas incluídas segue a posição na grade original.
+
 ## Desenvolvimento local
 
 Com Node.js 22 ou superior, execute:

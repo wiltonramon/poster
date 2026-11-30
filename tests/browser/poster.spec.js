@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { PDFDocument, PDFName, PDFNumber, PDFRawStream } from 'pdf-lib';
+import { decodePDFRawStream, PDFDocument, PDFName, PDFNumber, PDFRawStream } from 'pdf-lib';
 import { buffer } from 'node:stream/consumers';
 import { exifOrientation, jpegHeader, jpegSegment, pngHeader } from '../image-fixtures.js';
 
@@ -161,6 +161,64 @@ test('preserva a rotação EXIF na exportação sem OffscreenCanvas', async ({ p
   expect(image.dict.get(PDFName.of('Filter'))).toBe(PDFName.of('FlateDecode'));
   expect(image.dict.lookup(PDFName.of('Width'), PDFNumber).asNumber()).toBe(150);
   expect(image.dict.lookup(PDFName.of('Height'), PDFNumber).asNumber()).toBe(300);
+});
+
+test('exclui folhas brancas e mantém as posições e a sobreposição', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('select[name="orientation"]').selectOption('landscape');
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 569;
+    canvas.height = 395;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 195, 282, 200);
+    ctx.fillStyle = '#173f73';
+    ctx.fillRect(284, 50, 1, 1); // The overlap puts this mark on both top sheets.
+    ctx.fillStyle = '#fefefe';
+    ctx.fillRect(500, 310, 1, 1); // A non-white pixel keeps the bottom-right sheet.
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.locator('#file').setInputFiles({
+    name: 'folhas.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64'),
+  });
+  const pdf = await downloadPdf(page);
+  expect(pdf.getPageCount()).toBe(3);
+  await expect(page.locator('#status')).toHaveText('1 folha em branco excluída.');
+  const labels = ['1/4  |  Linha 1, coluna 1', '2/4  |  Linha 1, coluna 2', '4/4  |  Linha 2, coluna 2'];
+  for (const [index, label] of labels.entries()) {
+    const contents = pdf.getPage(index).node.Contents().lookup(0, PDFRawStream);
+    const text = Buffer.from(decodePDFRawStream(contents).decode()).toString('ascii');
+    expect(text).toContain(Buffer.from(label).toString('hex').toUpperCase());
+  }
+});
+
+test('omite as folhas fora da imagem reduzida também sem OffscreenCanvas', async ({ page }) => {
+  await page.addInitScript(() => { window.OffscreenCanvas = undefined; });
+  await page.goto('/');
+  const jpeg = await makeJpeg(page);
+  await page.locator('#file').setInputFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await page.locator('input[name="cols"]').fill('3');
+  await page.locator('input[name="rows"]').fill('3');
+  await page.locator('#image-scale').fill('25');
+  const pdf = await downloadPdf(page);
+  expect(pdf.getPageCount()).toBe(1);
+  await expect(page.locator('#status')).toHaveText('8 folhas em branco excluídas.');
+  expect(pdfImages(pdf)[0].dict.get(PDFName.of('Filter'))).toBe(PDFName.of('DCTDecode'));
+});
+
+test('avisa quando todas as folhas estão transparentes sem iniciar download', async ({ page }) => {
+  await page.goto('/');
+  const data = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]);
+  let downloaded = false;
+  page.on('download', () => { downloaded = true; });
+  await page.locator('#file').setInputFiles({
+    name: 'transparente.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64'),
+  });
+  await page.locator('#export').click();
+  await expect(page.locator('#status')).toHaveText(/Todas as folhas estão em branco/);
+  await expect(page.locator('#export')).toBeEnabled();
+  expect(downloaded).toBe(false);
 });
 
 test('delimita as margens na prévia montada e na folha individual', async ({ page }) => {

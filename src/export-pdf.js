@@ -38,7 +38,7 @@ async function exportInWorker(source, geometry, guides, onProgress) {
             onProgress(data.percent);
             break;
           case 'done':
-            resolve(data.blob);
+            resolve({ blob: data.blob, skippedPages: data.skippedPages ?? 0 });
             break;
           case 'error':
             reject(new Error(data.message));
@@ -52,8 +52,8 @@ async function exportInWorker(source, geometry, guides, onProgress) {
 }
 
 export async function exportPdf(source, geometry, guides, onProgress) {
-  const blob = await exportInWorker(source, geometry, guides, onProgress);
-  if (blob) return blob;
+  const result = await exportInWorker(source, geometry, guides, onProgress);
+  if (result) return result;
 
   const { makePdf } = await import('./pdf.js');
   return makePdf(source, geometry, guides, onProgress);
