@@ -208,6 +208,8 @@ test('exclui fundos quase brancos e preserva detalhes leves e a sobreposição',
   await page.locator('#file').setInputFiles({
     name: 'folhas.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64'),
   });
+  const excludeBlank = page.getByRole('checkbox', { name: 'Excluir folhas em branco' });
+  await expect(excludeBlank).toBeChecked();
   const pdf = await downloadPdf(page);
   expect(pdf.getPageCount()).toBe(3);
   await expect(page.locator('#status')).toHaveText('1 folha em branco excluída.');
@@ -217,6 +219,11 @@ test('exclui fundos quase brancos e preserva detalhes leves e a sobreposição',
     const text = Buffer.from(decodePDFRawStream(contents).decode()).toString('ascii');
     expect(text).toContain(Buffer.from(label).toString('hex').toUpperCase());
   }
+  await excludeBlank.uncheck();
+  expect((await downloadPdf(page)).getPageCount()).toBe(4);
+  await expect(page.locator('#status')).toBeHidden();
+  await excludeBlank.check();
+  expect((await downloadPdf(page)).getPageCount()).toBe(3);
 });
 
 test('omite as folhas fora da imagem reduzida também sem OffscreenCanvas', async ({ page }) => {
@@ -231,6 +238,8 @@ test('omite as folhas fora da imagem reduzida também sem OffscreenCanvas', asyn
   expect(pdf.getPageCount()).toBe(1);
   await expect(page.locator('#status')).toHaveText('8 folhas em branco excluídas.');
   expect(pdfImages(pdf)[0].dict.get(PDFName.of('Filter'))).toBe(PDFName.of('DCTDecode'));
+  await page.getByRole('checkbox', { name: 'Excluir folhas em branco' }).uncheck();
+  expect((await downloadPdf(page)).getPageCount()).toBe(9);
 });
 
 test('avisa quando todas as folhas estão transparentes sem iniciar download', async ({ page }) => {
@@ -245,6 +254,8 @@ test('avisa quando todas as folhas estão transparentes sem iniciar download', a
   await expect(page.locator('#status')).toHaveText(/Todas as folhas estão em branco/);
   await expect(page.locator('#export')).toBeEnabled();
   expect(downloaded).toBe(false);
+  await page.getByRole('checkbox', { name: 'Excluir folhas em branco' }).uncheck();
+  expect((await downloadPdf(page)).getPageCount()).toBe(4);
 });
 
 test('delimita as margens na prévia montada e na folha individual', async ({ page }) => {

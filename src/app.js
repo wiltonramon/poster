@@ -219,8 +219,11 @@ form.addEventListener('submit', async event => {
   showPdfProgress(0);
   try {
     const { file } = source;
-    const guides = form.elements.guides.checked;
-    const { blob, skippedPages } = await exportPdf(source, geometry, guides, showPdfProgress);
+    const options = {
+      guides: form.elements.guides.checked,
+      excludeBlank: form.elements.excludeBlank.checked,
+    };
+    const { blob, skippedPages } = await exportPdf(source, geometry, options, showPdfProgress);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;

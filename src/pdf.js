@@ -64,17 +64,17 @@ async function sheetHasInk(ctx, bitmap, g, tile, yieldForProgress) {
   return false;
 }
 
-async function printableSheets(bitmap, g, onProgress) {
+async function printableSheets(bitmap, g, sheets, onProgress) {
   const canvas = createCanvas(scanTile);
   const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   if (!ctx) throw new Error('O navegador não conseguiu verificar as folhas em branco.');
-  const total = g.cols * g.rows;
+  const total = sheets.length;
   const printable = [];
   const yieldForProgress = onProgress && !inWorker;
   try {
-    for (let index = 0; index < total; index++) {
-      const tile = sheet(g, index);
-      if (await sheetHasInk(ctx, bitmap, g, tile, yieldForProgress)) printable.push({ index, tile });
+    for (const page of sheets) {
+      const { index, tile } = page;
+      if (await sheetHasInk(ctx, bitmap, g, tile, yieldForProgress)) printable.push(page);
       onProgress?.(5 + Math.floor(15 * (index + 1) / total));
       if (yieldForProgress && ((index + 1) % 8 === 0 || index + 1 === total)) await yieldToBrowser();
     }
@@ -164,33 +164,36 @@ function drawGuides(page, font, guides, pdfY) {
   }
 }
 
-async function prepareArtwork(pdf, source, bitmap, g, onProgress) {
-  const { file, format } = source;
-  if (format === 'jpeg' && !g.clipped) {
-    const bytes = jpegForPdf(new Uint8Array(await file.arrayBuffer()), bitmap.width, bitmap.height);
-    if (bytes) {
-      const image = await pdf.embedJpg(bytes);
-      onProgress?.(50);
-      return [{ x: 0, y: 0, w: g.drawn_w, h: g.drawn_h, image }];
+async function prepareArtwork(pdf, source, g, excludeBlank, onProgress) {
+  const { file, format, width, height } = source;
+  let bitmap = source.bitmap;
+  let sheets = Array.from({ length: g.cols * g.rows }, (_, index) => ({ index, tile: sheet(g, index) }));
+  try {
+    if (excludeBlank) {
+      bitmap ??= await decodeImage(file);
+      sheets = await printableSheets(bitmap, g, sheets, onProgress);
+      if (sheets.length === 0) throw new Error('Todas as folhas estão em branco. Ajuste a imagem ou desmarque “Excluir folhas em branco”.');
     }
+    if (format === 'jpeg' && !g.clipped) {
+      const bytes = jpegForPdf(new Uint8Array(await file.arrayBuffer()), width, height);
+      if (bytes) {
+        const image = await pdf.embedJpg(bytes);
+        onProgress?.(50);
+        return { sheets, images: [{ x: 0, y: 0, w: g.drawn_w, h: g.drawn_h, image }] };
+      }
+    }
+    bitmap ??= await decodeImage(file);
+    return { sheets, images: await embedArtwork(pdf, bitmap, g, onProgress) };
+  } finally {
+    if (!source.bitmap) bitmap?.close();
   }
-  return embedArtwork(pdf, bitmap, g, onProgress);
 }
 
-export async function makePdf(source, g, guides, onProgress) {
+export async function makePdf(source, g, { guides, excludeBlank = true }, onProgress) {
   onProgress?.(5);
   const pdf = await PDFDocument.create();
   pdf.setTitle('Pôster A4');
-  const bitmap = source.bitmap ?? await decodeImage(source.file);
-  let sheets;
-  let images;
-  try {
-    sheets = await printableSheets(bitmap, g, onProgress);
-    if (sheets.length === 0) throw new Error('Todas as folhas estão em branco. Ajuste a imagem ou a configuração do pôster.');
-    images = await prepareArtwork(pdf, source, bitmap, g, onProgress);
-  } finally {
-    if (!source.bitmap) bitmap.close();
-  }
+  const { sheets, images } = await prepareArtwork(pdf, source, g, excludeBlank, onProgress);
   const font = guides ? await pdf.embedFont(StandardFonts.Helvetica) : null;
   const m = g.margin;
   const pdfY = y => (g.page_h - y) * pt;

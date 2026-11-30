@@ -1,4 +1,4 @@
-async function exportInWorker(source, geometry, guides, onProgress) {
+async function exportInWorker(source, geometry, options, onProgress) {
   if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return null;
   let worker;
   try {
@@ -20,14 +20,14 @@ async function exportInWorker(source, geometry, guides, onProgress) {
       worker.onmessage = ({ data }) => {
         switch (data.type) {
           case 'ready': {
-            if (!data.supported) {
+            if (!data.supported || (!options.excludeBlank && !data.blankPagesOption)) {
               resolve(null);
               break;
             }
             // The preview keeps its own bitmap. Send only the original file and dimensions.
             const { file, format, width, height } = source;
             try {
-              worker.postMessage({ source: { file, format, width, height }, geometry, guides });
+              worker.postMessage({ source: { file, format, width, height }, geometry, ...options });
               started = true;
             } catch {
               resolve(null);
@@ -51,10 +51,10 @@ async function exportInWorker(source, geometry, guides, onProgress) {
   }
 }
 
-export async function exportPdf(source, geometry, guides, onProgress) {
-  const result = await exportInWorker(source, geometry, guides, onProgress);
+export async function exportPdf(source, geometry, options, onProgress) {
+  const result = await exportInWorker(source, geometry, options, onProgress);
   if (result) return result;
 
   const { makePdf } = await import('./pdf.js');
-  return makePdf(source, geometry, guides, onProgress);
+  return makePdf(source, geometry, options, onProgress);
 }
