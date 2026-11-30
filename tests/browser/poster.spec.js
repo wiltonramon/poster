@@ -163,7 +163,7 @@ test('preserva a rotação EXIF na exportação sem OffscreenCanvas', async ({ p
   expect(image.dict.lookup(PDFName.of('Height'), PDFNumber).asNumber()).toBe(300);
 });
 
-test('exclui folhas brancas e mantém as posições e a sobreposição', async ({ page }) => {
+test('exclui fundos quase brancos e preserva detalhes leves e a sobreposição', async ({ page }) => {
   await page.goto('/');
   await page.locator('select[name="orientation"]').selectOption('landscape');
   const image = await page.evaluate(() => {
@@ -171,12 +171,14 @@ test('exclui folhas brancas e mantém as posições e a sobreposição', async (
     canvas.width = 569;
     canvas.height = 395;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = '#fdfefe';
     ctx.fillRect(0, 195, 282, 200);
+    ctx.fillStyle = '#fefefd';
+    ctx.fillRect(0, 195, 20, 20);
     ctx.fillStyle = '#173f73';
     ctx.fillRect(284, 50, 1, 1); // The overlap puts this mark on both top sheets.
-    ctx.fillStyle = '#fefefe';
-    ctx.fillRect(500, 310, 1, 1); // A non-white pixel keeps the bottom-right sheet.
+    ctx.fillStyle = '#fcfffc';
+    ctx.fillRect(500, 310, 1, 1); // Keep a pale pixel outside the paper-white tolerance.
     return canvas.toDataURL('image/png').split(',')[1];
   });
   await page.locator('#file').setInputFiles({
